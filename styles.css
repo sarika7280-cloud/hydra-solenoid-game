@@ -139,10 +139,14 @@ body[data-level="beginner"] .beat-perfect { left: 32%; width: 36%; }
 .pinlock-heading strong { margin-left: auto; color: #778494; font-size: 7px; font-weight: 400; }
 .pinlock-heading b { color: #f4d8ed; font-weight: 500; }
 .pinlock-rule { color: #7a8795; font: 6px var(--mono); white-space: nowrap; }
+.pinlock-rule.sync-mode { color: #83e8ef; }
 .pinlock-led { width: 5px; height: 5px; flex: none; border-radius: 50%; background: #ff63cb; box-shadow: 0 0 7px #ff63cb; }
 .pinlock-sequence { min-height: 13px; margin-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .pinlock-sequence b { color: #ffc0ec; font-weight: 500; }
 .pinlock-sequence b.pin-accepted { color: #78f5de; text-shadow: 0 0 7px #78f5de80; }
+.pinlock-sequence b.pin-sync { color: #95e5ef; }
+.pinlock-sequence b.pin-sync-pending { color: #ffe18e; text-shadow: 0 0 7px #ffe18e80; }
+.pinlock-sequence b.pin-sync.pin-accepted { color: #78f5de; }
 .pinlock-sequence .pin-arrow { padding: 0 4px; color: #905273; font-style: normal; }
 .pinlock-sequence small { flex: none; color: #e8a1d7; font: 7px var(--mono); }
 .pinlock-rhythm { margin-top: 6px; display: grid; grid-template-columns: 1fr 60px auto auto; align-items: center; gap: 7px; color: #7e8b99; font-size: 6px; letter-spacing: .35px; white-space: nowrap; }
@@ -169,6 +173,7 @@ body[data-level="beginner"] .beat-perfect { left: 32%; width: 36%; }
 .legend-dot { width: 5px; height: 5px; display: inline-block; border-radius: 50%; background: #54b8f5; }
 .legend-dot.channel { background: #50b7e6; box-shadow: 0 0 6px #50b7e6; }
 .legend-dot.node { background: #79f2ef; box-shadow: 0 0 7px #79f2ef; }
+.legend-dot.link { background: #8adff0; box-shadow: 0 0 6px #8adff0; }
 .legend-dot.lock { background: #ff63cb; box-shadow: 0 0 6px #ff63cb; }
 .legend-dot.silt { background: #e5a05e; box-shadow: 0 0 6px #e5a05e; }
 #cursor-coords { color: #596473; }

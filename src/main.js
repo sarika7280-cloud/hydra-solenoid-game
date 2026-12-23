@@ -8,6 +8,12 @@ const NODE_LAYOUT = [
   { id: "SOL-03", x: 9, y: 4 },
   { id: "SOL-04", x: 10, y: 6 },
 ];
+const NODE_LINKS = [
+  ["SOL-01", "SOL-02"],
+  ["SOL-02", "SOL-03"],
+  ["SOL-03", "SOL-04"],
+  ["SOL-04", "SOL-01"],
+];
 const SILT_GATE_LAYOUT = [
   { id: "SILT-01", x: 3, y: 5 },
   { id: "SILT-02", x: 5, y: 4 },
@@ -15,6 +21,10 @@ const SILT_GATE_LAYOUT = [
   { id: "SILT-04", x: 10, y: 6 },
 ];
 const RELAY_LAYOUT = [{ x: 5, y: 2 }, { x: 7, y: 5 }];
+const ALTERNATE_PATHS = [
+  { gateId: "LOCK-04", points: [[.5, 2.5], [2.4, 1.2], [4.2, 1.5], [6.5, 2.5], [9.1, 1.2], [11.5, 2.5]] },
+  { gateId: "LOCK-05", points: [[.5, 5.5], [2.4, 6.7], [5.5, 6.5], [8.7, 5.7], [11.5, 6.5]] },
+];
 const LEVEL_CONFIGS = {
   beginner: {
     operation: "TRAINING / 01",
@@ -51,10 +61,10 @@ const LEVEL_CONFIGS = {
     title: "THE LAST SIGNAL",
     mission: "Ghosts in the machine",
     description: "Claim both signal relays. Leave no ship behind.",
-    intel: "Hostiles guard the relays. Silted floodgates block routes; reposition nodes around them. EMP warnings mark the last-used solenoid before it goes offline for two turns.",
+    intel: "Hostiles guard the relays. Connected solenoids illuminate two optional bypasses; one bypass uses a synchronized dual-node lock. Silt and EMP still disrupt routes and nodes.",
     sector: "V-09 / OUTER RIM",
     threat: "ELEVATED",
-    bottomHint: "Reroute around silted floodgates; reposition nodes to keep channels clear.",
+    bottomHint: "Follow linked nodes to optional bypasses; sync both pins on the same beat.",
     mapName: "BRAIDED REACH",
     energy: 120,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
@@ -65,7 +75,10 @@ const LEVEL_CONFIGS = {
       { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-03"], beatMs: 800 },
       { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-01"], beatMs: 680 },
       { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], beatMs: 600 },
+      { id: "LOCK-04", x: 6, y: 2, sequence: ["SOL-01"], beatMs: 800, optional: true },
+      { id: "LOCK-05", x: 5, y: 6, sequence: [], syncPair: ["SOL-02", "SOL-03"], beatMs: 900, optional: true },
     ],
+    alternatePaths: ALTERNATE_PATHS,
     units: [
       { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, glyph: "◇" },
       { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, glyph: "△" },
@@ -77,6 +90,7 @@ const LEVEL_CONFIGS = {
     events: [
       ["Task force deployed.", "", "Awaiting your orders."],
       ["Enemy signatures detected.", "enemy", "Three hostile ships."],
+      ["Solenoid network online.", "", "Optional bypasses include a synchronized dual-node lock."],
     ],
   },
 };
@@ -117,6 +131,7 @@ const RELAYS = [];
 const LOCK_GATES = [];
 const SILT_GATES = [];
 const FLOW_NODES = [];
+const networkPulses = [];
 const obstacles = new Set();
 const units = [];
 
@@ -160,6 +175,8 @@ const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const shipAt = (x, y) => units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y);
 const relayAt = (x, y) => RELAYS.find((relay) => relay.x === x && relay.y === y);
 const selectedGate = () => LOCK_GATES.find((gate) => gate.id === selectedGateId);
+const gatePinSteps = (gate) => [...gate.sequence, ...(gate.syncPair ? [gate.syncPair] : [])];
+const nodeIsSilted = (node) => SILT_GATES.some((gate) => gate.x === node.x && gate.y === node.y);
 
 function resetLevelState(levelId) {
   const config = LEVEL_CONFIGS[levelId];
@@ -169,9 +186,11 @@ function resetLevelState(levelId) {
   LOCK_GATES.splice(0, LOCK_GATES.length, ...config.gates.map((gate) => ({
     ...gate,
     sequence: [...gate.sequence],
+    syncPair: gate.syncPair ? [...gate.syncPair] : null,
     rhythmOrigin: performance.now(),
     lastInputBeat: -1,
     progress: 0,
+    syncInput: null,
     unlocked: false,
     unlockedAt: 0,
   })));
@@ -210,6 +229,7 @@ function resetLevelState(levelId) {
   tutorialHintIndex = 0;
   lastActivatedNodeId = null;
   empWarningActive = false;
+  networkPulses.splice(0, networkPulses.length);
   nodeDrag = null;
   suppressNodeClick = false;
   return true;
@@ -246,7 +266,7 @@ function updateLevelPresentation() {
   document.querySelector("#map-region-name").innerHTML = `${config.mapName} <span class="map-divider">/</span> 12 × 08`;
   canvas.setAttribute("aria-label", currentLevelId === "beginner"
     ? "Calm aqueduct training map with glowing, repositionable solenoid nodes, silted floodgates, and simple pin-lock gates."
-    : "Braided aqueduct tactical map with flowing water channels, repositionable glowing nodes, silted floodgates, and pink pin-lock gates. Select a gate and activate its solenoid sequence to open it.");
+    : "Braided aqueduct tactical map with interconnected glowing nodes, two optional alternate aqueduct paths, silted floodgates, and a synchronized two-node gate challenge.");
   document.querySelector(".pinlock-rhythm").setAttribute("aria-label", currentLevelId === "beginner"
     ? "Beginner rhythm meter with a slow beat and a generous timing window. Tap one correct solenoid pin on each beat."
     : "Tap one correct solenoid pin on each consecutive beat to build a combo.");
@@ -413,6 +433,7 @@ function updateNodeControls() {
 }
 
 function createGateControls() {
+  gateControls.replaceChildren();
   for (const gate of LOCK_GATES) {
     const button = document.createElement("button");
     button.className = "map-gate-target";
@@ -440,13 +461,32 @@ function updateGateControls() {
 
   document.querySelector("#selected-gate-label").textContent = gate.id;
   document.querySelector("#gate-tempo").textContent = `${Math.round(60000 / gate.beatMs)} BPM`;
+  const pinRule = document.querySelector(".pinlock-rule");
+  pinRule.textContent = gate.syncPair ? "SYNC 2 / BEAT" : "1 PIN / BEAT";
+  pinRule.classList.toggle("sync-mode", Boolean(gate.syncPair));
+  document.querySelector(".pinlock-rhythm").setAttribute("aria-label", gate.syncPair
+    ? `Activate linked nodes ${gate.syncPair.join(" and ")} during the same beat window.`
+    : currentLevelId === "beginner"
+      ? "Beginner rhythm meter with a slow beat and a generous timing window. Tap one correct solenoid pin on each beat."
+      : "Tap one correct solenoid pin on each consecutive beat to build a combo.");
   if (!gate.unlocked) {
     document.querySelector(".pinlock-rhythm").dataset.beatIndex = getBeatTiming(gate, performance.now()).beatIndex;
   }
+  const steps = gatePinSteps(gate);
+  const timing = getBeatTiming(gate, performance.now());
+  const pendingSync = gate.syncInput?.beatIndex === timing.beatIndex ? gate.syncInput.nodeId : null;
   const state = gate.unlocked
     ? "OPEN — AQUEDUCT PASSAGE CLEAR"
-    : `PIN ORDER ${gate.sequence.map((id, index) => `<b class="${index < gate.progress ? "pin-accepted" : ""}">${id}</b>`).join('<i class="pin-arrow">›</i>')}`;
-  sequence.innerHTML = `<span>${state}</span>${!gate.unlocked ? `<small>${gate.progress} / ${gate.sequence.length} PINS</small>` : ""}`;
+    : `PIN ORDER ${steps.map((step, index) => {
+      if (Array.isArray(step)) {
+        const accepted = index < gate.progress;
+        const pending = index === gate.progress && pendingSync;
+        return `<b class="pin-sync ${accepted ? "pin-accepted" : pending ? "pin-sync-pending" : ""}">SYNC ${step.join(" + ")}</b>`;
+      }
+      return `<b class="${index < gate.progress ? "pin-accepted" : ""}">${step}</b>`;
+    }).join('<i class="pin-arrow">›</i>')}`;
+  const progressText = pendingSync ? `SYNC 1/2 · ${pendingSync} LOCKED` : `${gate.progress} / ${steps.length} ${gate.syncPair ? "STEPS" : "PINS"}`;
+  sequence.innerHTML = `<span>${state}</span>${!gate.unlocked ? `<small>${progressText}</small>` : ""}`;
   for (const item of LOCK_GATES) {
     const button = gateControls.querySelector(`[data-gate="${item.id}"]`);
     if (!button) continue;
@@ -455,8 +495,10 @@ function updateGateControls() {
     button.hidden = item.unlocked;
     button.disabled = phase !== "player" || gameOver;
     button.setAttribute("aria-pressed", String(item.id === selectedGateId));
-    button.setAttribute("aria-label", `${item.id}, ${item.unlocked ? "open" : "closed"}${item.id === selectedGateId ? ", selected" : ". Select to view its solenoid pin order."}`);
-    button.title = `${item.id} — ${item.unlocked ? "open" : "select pin sequence"}`;
+    const syncDescription = item.syncPair ? ` Synchronized pins ${item.syncPair.join(" and ")} must land on the same beat.` : "";
+    const optionalDescription = item.optional ? " optional bypass" : "";
+    button.setAttribute("aria-label", `${item.id}${optionalDescription}, ${item.unlocked ? "open" : "closed"}${item.id === selectedGateId ? ", selected" : ". Select to view its solenoid pin order."}${syncDescription}`);
+    button.title = `${item.id} — ${item.optional ? "optional bypass; " : ""}${item.unlocked ? "open" : "select pin sequence"}`;
   }
 }
 
@@ -561,6 +603,7 @@ function activateNode(id) {
   } else {
     addEvent(`${node.id} pin signal routed.`, "", `Magnetic coil cooling for ${node.cooldownTurns} turn${node.cooldownTurns === 1 ? "" : "s"}.`);
   }
+  sendLinkedSignal(node.id, now);
   const pulseResult = pulseReady
     ? (stunnedCount ? `${stunnedCount} HOSTILES STUNNED` : "MAG PULSE DISCHARGED")
     : `COIL COOLING ${node.cooldownTurns}T`;
@@ -573,8 +616,23 @@ function activateNode(id) {
   updateInterface();
 }
 
+function sendLinkedSignal(nodeId, now) {
+  networkPulses.splice(0, networkPulses.length, ...networkPulses.filter((pulse) => now - pulse.at < 700));
+  for (const [fromId, toId] of NODE_LINKS) {
+    const linkedId = fromId === nodeId ? toId : toId === nodeId ? fromId : null;
+    const linkedNode = FLOW_NODES.find((node) => node.id === linkedId);
+    if (linkedNode?.active && linkedNode.empDisabledTurns === 0 && !nodeIsSilted(linkedNode)) {
+      networkPulses.push({ fromId: nodeId, toId: linkedId, at: now });
+    }
+  }
+}
+
 function registerPin(gate, nodeId, now) {
   const timing = getBeatTiming(gate, now);
+  const steps = gatePinSteps(gate);
+  const expected = steps[gate.progress];
+  if (Array.isArray(expected)) return registerSynchronizedPin(gate, expected, nodeId, timing, now);
+
   if (gate.lastInputBeat === timing.beatIndex) {
     gate.progress = 0;
     combo = 0;
@@ -599,9 +657,10 @@ function registerPin(gate, nodeId, now) {
     return;
   }
 
-  if (gate.sequence[gate.progress] !== nodeId) {
-    const restarted = nodeId === gate.sequence[0];
+  if (expected !== nodeId) {
+    const restarted = typeof steps[0] === "string" && nodeId === steps[0];
     gate.progress = restarted ? 1 : 0;
+    gate.syncInput = null;
     combo = restarted ? 1 : 0;
     bestCombo = Math.max(bestCombo, combo);
     lastTiming = { label: restarted ? `${timing.rating} — RESTART ×1` : "WRONG PIN — COMBO RESET", at: now };
@@ -610,22 +669,89 @@ function registerPin(gate, nodeId, now) {
     return;
   }
 
+  completePinStep(gate, nodeId, timing, now);
+}
+
+function registerSynchronizedPin(gate, pair, nodeId, timing, now) {
+  if (gate.syncInput && gate.syncInput.beatIndex !== timing.beatIndex) {
+    gate.progress = 0;
+    gate.syncInput = null;
+    gate.lastInputBeat = -1;
+    combo = 0;
+    lastTiming = { label: "SYNC MISSED — COMBO RESET", at: now };
+    addEvent(`${gate.id} synchronization window missed.`, "enemy", "Both linked nodes must register on one beat.");
+    showToast("SYNC MISSED — RETRY BOTH NODES ON ONE BEAT");
+    return;
+  }
+  if (timing.rating === "EARLY" || timing.rating === "LATE") {
+    gate.progress = 0;
+    gate.syncInput = null;
+    gate.lastInputBeat = timing.beatIndex;
+    combo = 0;
+    lastTiming = { label: `${timing.rating} — SYNC RESET`, at: now };
+    addEvent(`${gate.id} synchronized pin missed.`, "enemy", `${timing.rating.toLowerCase()} pulse — sync reset.`);
+    showToast(`${timing.rating} — SYNCHRONIZED PINS RESET`);
+    return;
+  }
+  if (!pair.includes(nodeId)) {
+    gate.progress = 0;
+    gate.syncInput = null;
+    gate.lastInputBeat = timing.beatIndex;
+    combo = 0;
+    lastTiming = { label: "WRONG SYNC NODE — RESET", at: now };
+    addEvent(`${gate.id} rejected ${nodeId}.`, "enemy", "Use both linked nodes shown in the sync lock.");
+    showToast("WRONG NODE — SYNCHRONIZED GATE RESET");
+    return;
+  }
+  if (gate.syncInput?.nodeId === nodeId) {
+    gate.progress = 0;
+    gate.syncInput = null;
+    gate.lastInputBeat = timing.beatIndex;
+    combo = 0;
+    lastTiming = { label: "DUPLICATE SYNC NODE — RESET", at: now };
+    addEvent(`${gate.id} synchronization rejected.`, "enemy", "The second pulse must come from the other linked node.");
+    showToast("USE THE OTHER LINKED NODE — SYNC RESET");
+    return;
+  }
+  if (!gate.syncInput) {
+    if (combo > 0 && gate.lastInputBeat >= 0 && timing.beatIndex > gate.lastInputBeat + 1) {
+      combo = 0;
+      addEvent("Rhythm chain broken.", "enemy", "A beat was missed — combo reset.");
+    }
+    gate.syncInput = { nodeId, beatIndex: timing.beatIndex };
+    gate.lastInputBeat = timing.beatIndex;
+    combo += 1;
+    bestCombo = Math.max(bestCombo, combo);
+    const nextNodeId = pair.find((id) => id !== nodeId);
+    lastTiming = { label: "SYNC 1/2 — HIT OTHER NODE", at: now };
+    addEvent(`${gate.id} first linked pin accepted.`, "", `${nodeId} held — ${nextNodeId} must hit this beat.`);
+    showToast(`SYNC 1/2 — HIT ${nextNodeId} ON THIS BEAT`);
+    return;
+  }
+
+  gate.syncInput = null;
+  gate.lastInputBeat = timing.beatIndex;
+  completePinStep(gate, pair.join(" + "), timing, now, true);
+}
+
+function completePinStep(gate, nodeLabel, timing, now, synchronized = false) {
   gate.progress += 1;
   combo += 1;
   bestCombo = Math.max(bestCombo, combo);
-  lastTiming = { label: `${timing.rating} HIT — COMBO ×${combo}`, at: now };
-  if (gate.progress === gate.sequence.length) {
+  lastTiming = { label: `${timing.rating}${synchronized ? " SYNC" : " HIT"} — COMBO ×${combo}`, at: now };
+  const steps = gatePinSteps(gate);
+  if (gate.progress === steps.length) {
     gate.unlocked = true;
     gate.unlockedAt = now;
     obstacles.delete(`${gate.x},${gate.y}`);
-    addEvent(`${gate.id} pin lock released.`, "", `${timing.rating} combo ×${combo}. Aqueduct passage unlocked.`);
-    showToast(`${gate.id} UNLOCKED — COMBO ×${combo}!`);
-    const nextGate = LOCK_GATES.find((item) => !item.unlocked);
+    addEvent(`${gate.id} pin lock released.`, "", `${timing.rating}${synchronized ? " synchronized" : ""} combo ×${combo}. Aqueduct passage unlocked.`);
+    showToast(synchronized ? `${gate.id} SYNCHRONIZED — COMBO ×${combo}!` : `${gate.id} UNLOCKED — COMBO ×${combo}!`);
+    const nextGate = LOCK_GATES.find((item) => !item.unlocked && !item.optional);
     selectedGateId = nextGate?.id ?? gate.id;
     if (nextGate) nextGate.rhythmOrigin = now;
   } else {
-    addEvent(`${nodeId} pin accepted.`, "", `${timing.rating} — combo ×${combo}. ${gate.progress} / ${gate.sequence.length} pins.`);
-    showToast(`${timing.rating} — COMBO ×${combo} · ${gate.progress} / ${gate.sequence.length}`);
+    addEvent(`${nodeLabel} pin accepted.`, "", `${timing.rating} — combo ×${combo}. ${gate.progress} / ${steps.length} pins.`);
+    showToast(`${timing.rating} — COMBO ×${combo} · ${gate.progress} / ${steps.length}`);
   }
 }
 
@@ -740,6 +866,8 @@ function drawMap(time = animationTime) {
     }
   }
   drawWaterways(time, palette);
+  drawAlternatePaths(time, palette);
+  drawNodeLinks(time, palette);
   ctx.strokeStyle = palette.grid;
   ctx.lineWidth = 1;
   for (let x = 0; x <= COLS; x++) {
@@ -816,13 +944,7 @@ function drawMap(time = animationTime) {
 function drawWaterways(time, palette) {
   const centerY = mapY + ROWS * cellSize / 2;
   const amplitude = cellSize * 1.85;
-  const phases = [-Math.PI / 3, Math.PI / 3, Math.PI];
-  const gradient = ctx.createLinearGradient(mapX, centerY, mapX + COLS * cellSize, centerY);
-  gradient.addColorStop(0, palette.water[0]);
-  gradient.addColorStop(.48, palette.water[1]);
-  gradient.addColorStop(1, palette.water[2]);
-
-  for (const phase of phases) {
+  for (const phase of [-Math.PI / 3, Math.PI / 3, Math.PI]) {
     const path = new Path2D();
     const steps = COLS * 10;
     for (let step = 0; step <= steps; step++) {
@@ -832,30 +954,108 @@ function drawWaterways(time, palette) {
       if (step === 0) path.moveTo(x, y);
       else path.lineTo(x, y);
     }
+    drawFlowChannel(path, time, palette, 1, 1);
+  }
+}
 
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = palette.waterEdge;
-    ctx.lineWidth = cellSize * .82;
-    ctx.stroke(path);
-    ctx.shadowColor = palette.waterShadow;
-    ctx.shadowBlur = cellSize * .24;
-    ctx.strokeStyle = "#10435e";
-    ctx.lineWidth = cellSize * .66;
-    ctx.stroke(path);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = gradient;
-    ctx.lineWidth = cellSize * .5;
-    ctx.stroke(path);
-    ctx.strokeStyle = palette.waterRipple;
-    ctx.lineWidth = cellSize * .29;
-    ctx.stroke(path);
-    ctx.setLineDash([cellSize * .19, cellSize * .3]);
-    ctx.lineDashOffset = -time / palette.flowSpeed;
-    ctx.strokeStyle = palette.waterShine;
-    ctx.lineWidth = Math.max(1, cellSize * .035);
-    ctx.stroke(path);
+function drawAlternatePaths(time, palette) {
+  for (const branch of LEVEL_CONFIGS[currentLevelId].alternatePaths ?? []) {
+    const points = branch.points.map(([x, y]) => ({ x: mapX + x * cellSize, y: mapY + y * cellSize }));
+    const path = new Path2D();
+    path.moveTo(points[0].x, points[0].y);
+    for (let index = 0; index < points.length - 1; index++) {
+      const previous = points[Math.max(0, index - 1)];
+      const start = points[index];
+      const end = points[index + 1];
+      const next = points[Math.min(points.length - 1, index + 2)];
+      path.bezierCurveTo(
+        start.x + (end.x - previous.x) / 6,
+        start.y + (end.y - previous.y) / 6,
+        end.x - (next.x - start.x) / 6,
+        end.y - (next.y - start.y) / 6,
+        end.x,
+        end.y,
+      );
+    }
+    const gate = LOCK_GATES.find((item) => item.id === branch.gateId);
+    drawFlowChannel(path, time, palette, .62, gate?.unlocked ? .95 : .3);
+  }
+}
+
+function drawFlowChannel(path, time, palette, widthScale, opacity) {
+  const centerY = mapY + ROWS * cellSize / 2;
+  const gradient = ctx.createLinearGradient(mapX, centerY, mapX + COLS * cellSize, centerY);
+  gradient.addColorStop(0, palette.water[0]);
+  gradient.addColorStop(.48, palette.water[1]);
+  gradient.addColorStop(1, palette.water[2]);
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = palette.waterEdge;
+  ctx.lineWidth = cellSize * .82 * widthScale;
+  ctx.stroke(path);
+  ctx.shadowColor = palette.waterShadow;
+  ctx.shadowBlur = cellSize * .24 * widthScale;
+  ctx.strokeStyle = "#10435e";
+  ctx.lineWidth = cellSize * .66 * widthScale;
+  ctx.stroke(path);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = gradient;
+  ctx.lineWidth = cellSize * .5 * widthScale;
+  ctx.stroke(path);
+  ctx.strokeStyle = palette.waterRipple;
+  ctx.lineWidth = cellSize * .29 * widthScale;
+  ctx.stroke(path);
+  ctx.setLineDash([cellSize * .19 * widthScale, cellSize * .3 * widthScale]);
+  ctx.lineDashOffset = -time / palette.flowSpeed;
+  ctx.strokeStyle = palette.waterShine;
+  ctx.lineWidth = Math.max(1, cellSize * .035 * widthScale);
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+function drawNodeLinks(time, palette) {
+  networkPulses.splice(0, networkPulses.length, ...networkPulses.filter((pulse) => time - pulse.at < 700));
+  for (const [fromId, toId] of NODE_LINKS) {
+    const from = FLOW_NODES.find((node) => node.id === fromId);
+    const to = FLOW_NODES.find((node) => node.id === toId);
+    if (!from || !to) continue;
+    const start = { x: mapX + (from.x + .5) * cellSize, y: mapY + (from.y + .5) * cellSize };
+    const end = { x: mapX + (to.x + .5) * cellSize, y: mapY + (to.y + .5) * cellSize };
+    const control = {
+      x: (start.x + end.x) / 2 + (end.y - start.y) * .12,
+      y: (start.y + end.y) / 2 - (end.x - start.x) * .12,
+    };
+    const connected = from.active && to.active
+      && from.empDisabledTurns === 0 && to.empDisabledTurns === 0
+      && !nodeIsSilted(from) && !nodeIsSilted(to);
+    ctx.save();
+    ctx.globalAlpha = connected ? .72 : .28;
+    ctx.strokeStyle = connected ? palette.node : "#789aa8";
+    ctx.shadowColor = connected ? palette.node : "transparent";
+    ctx.shadowBlur = connected ? cellSize * .12 : 0;
+    ctx.lineWidth = Math.max(1, cellSize * (connected ? .035 : .018));
+    ctx.setLineDash(connected ? [] : [cellSize * .08, cellSize * .13]);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
+    ctx.stroke();
     ctx.setLineDash([]);
+    const pulse = networkPulses.find((item) => item.fromId === fromId && item.toId === toId || item.fromId === toId && item.toId === fromId);
+    if (pulse) {
+      const progress = Math.min(1, Math.max(0, (time - pulse.at) / 650));
+      const t = pulse.fromId === fromId ? progress : 1 - progress;
+      const inverse = 1 - t;
+      const x = inverse * inverse * start.x + 2 * inverse * t * control.x + t * t * end.x;
+      const y = inverse * inverse * start.y + 2 * inverse * t * control.y + t * t * end.y;
+      ctx.fillStyle = palette.node;
+      ctx.shadowBlur = cellSize * .2;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(1.8, cellSize * .045), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 
@@ -886,10 +1086,13 @@ function drawLockGate(px, py, gate, time, selected) {
     ctx.stroke();
   }
   ctx.shadowBlur = cellSize * .2;
-  for (let pin = 0; pin < gate.sequence.length; pin++) {
-    ctx.fillStyle = gate.unlocked || pin < gate.progress ? color : "#57324f";
+  const gateSteps = gatePinSteps(gate);
+  const pinCount = gateSteps.reduce((count, step) => count + (Array.isArray(step) ? step.length : 1), 0);
+  const acceptedPins = gateSteps.slice(0, gate.progress).reduce((count, step) => count + (Array.isArray(step) ? step.length : 1), 0);
+  for (let pin = 0; pin < pinCount; pin++) {
+    ctx.fillStyle = gate.unlocked || pin < acceptedPins ? color : "#57324f";
     ctx.beginPath();
-    ctx.arc(px + cellSize * (.5 + (pin - (gate.sequence.length - 1) / 2) * .13), py + cellSize * .22, Math.max(1, cellSize * .035), 0, Math.PI * 2);
+    ctx.arc(px + cellSize * (.5 + (pin - (pinCount - 1) / 2) * .13), py + cellSize * .22, Math.max(1, cellSize * .035), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.shadowBlur = 0;
@@ -1215,7 +1418,7 @@ function getTutorialContent() {
     title: "TRAINING COMPLETE",
     tips: [
       "Both relays are secure. You have learned movement, solenoid timing, and pin-lock gates.",
-      "Ready for a challenge? Tactical adds hostiles, faster gate codes, and EMP warnings that disable the last-used solenoid for two turns.",
+      "Ready for a challenge? Tactical adds linked nodes, optional bypass paths, synchronized gate timing, hostiles, and EMP interference.",
     ],
   };
 }
@@ -1253,6 +1456,7 @@ function selectLevel(levelId) {
   resetLevelState(levelId);
   eventList.replaceChildren();
   updateLevelPresentation();
+  createGateControls();
   for (const [message, type, detail] of LEVEL_CONFIGS[levelId].events) addEvent(message, type, detail);
   updateInterface();
   showToast(`${LEVEL_CONFIGS[levelId].title} ready.`);

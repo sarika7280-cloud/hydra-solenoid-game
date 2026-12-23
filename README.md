@@ -9,7 +9,7 @@ Open `index.html` in a modern browser. No build step, package install, or server
 ## Levels
 
 - **Beginner — The Quiet Crossing:** a calm, enemy- and EMP-free aqueduct with two silted floodgates, three short pin codes, slow forgiving beats, and an interactive guide. Use **Next Hint** to cycle tips; the guide advances as gates open and relays are captured.
-- **Tactical — The Last Signal:** the original mission with hostile ships, four silted floodgates, magnetic pulses, longer, faster rhythmic gate sequences, and periodic EMP interference.
+- **Tactical — The Last Signal:** the original mission with hostile ships, four silted floodgates, linked solenoid circuitry, two optional branch routes, and periodic EMP interference. Its lower bypass has a synchronized gate that requires two linked nodes within one beat window; the relay objective is unchanged.
 
 Switching levels restarts the current mission.
 
@@ -33,6 +33,8 @@ hydra-solenoid/
 - In **Guard** mode, sacrifice the selected ship's turn to protect its hull.
 - Click or keyboard-focus a glowing solenoid node to route **25 energy** on its first pulse. Pulses stun hostiles within two tiles for one enemy phase and cool down for two turns; time them before ending your turn. Node pins still register during cooldown.
 - Select a pink pin-lock gate to view its node code and beat. Enter one correct pin on each consecutive beat; **PERFECT** or **GOOD** hits build a combo, while missed beats or wrong pins reset the chain. Later Tactical gates speed up.
+- The solenoid network links nodes in both levels; pulsing a node sends a visible signal along its links to active neighbors.
+- In Tactical, the two side-channel bypasses are optional; opening their locks clears those grid tiles but is not required to capture both relays. The synchronized bypass requires both displayed nodes to hit during the same beat window.
 - In Tactical, an EMP warning appears one turn before each four-turn discharge. It disables the most recently used solenoid for two turns; watch the highlighted node and its EMP cooldown badge.
 - In Beginner, follow the guide beside your fleet and use **Next Hint** for another tip. The level selector switches between training and the full tactical mission.
 - End your turn to let the hostile fleet move and attack.
