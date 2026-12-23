@@ -1,26 +1,113 @@
 const COLS = 12;
 const ROWS = 8;
-const RELAYS = [{ x: 5, y: 2, owner: null }, { x: 7, y: 5, owner: null }];
-const LOCK_GATES = [
-  { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-03"], beatMs: 800, rhythmOrigin: 0, lastInputBeat: -1, progress: 0, unlocked: false, unlockedAt: 0 },
-  { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-01"], beatMs: 680, rhythmOrigin: 0, lastInputBeat: -1, progress: 0, unlocked: false, unlockedAt: 0 },
-  { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], beatMs: 600, rhythmOrigin: 0, lastInputBeat: -1, progress: 0, unlocked: false, unlockedAt: 0 },
+const NODE_LAYOUT = [
+  { id: "SOL-01", x: 2, y: 3 },
+  { id: "SOL-02", x: 5, y: 4 },
+  { id: "SOL-03", x: 9, y: 4 },
+  { id: "SOL-04", x: 10, y: 6 },
 ];
-const FLOW_NODES = [
-  { id: "SOL-01", x: 2, y: 3, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
-  { id: "SOL-02", x: 5, y: 4, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
-  { id: "SOL-03", x: 9, y: 4, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
-  { id: "SOL-04", x: 10, y: 6, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
-];
-const obstacles = new Set(["4,5", "5,5", "6,1", "9,6", "2,6", ...LOCK_GATES.map((gate) => `${gate.x},${gate.y}`)]);
-const units = [
-  { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "◇" },
-  { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "△" },
-  { id: "nyx", name: "NYX", className: "SCOUT DESTROYER", side: "player", x: 2, y: 6, hp: 2, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "✧" },
-  { id: "warden", name: "WARDEN", className: "HOSTILE CRUISER", side: "enemy", x: 9, y: 1, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, stunned: false, glyph: "◆" },
-  { id: "drone", name: "DRONE-7", className: "AUTONOMOUS HUNTER", side: "enemy", x: 10, y: 4, hp: 2, maxHp: 2, move: 2, moved: false, attacked: false, guarded: false, stunned: false, glyph: "▽" },
-  { id: "sentinel", name: "SENTINEL", className: "SIEGE DESTROYER", side: "enemy", x: 9, y: 6, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, stunned: false, glyph: "◈" },
-];
+const RELAY_LAYOUT = [{ x: 5, y: 2 }, { x: 7, y: 5 }];
+const LEVEL_CONFIGS = {
+  beginner: {
+    operation: "TRAINING / 01",
+    title: "THE QUIET CROSSING",
+    mission: "Quiet crossing training",
+    description: "Open the locks and guide your fleet through calm waters. Take your time.",
+    intel: "No hostiles detected. Practice solenoid timing, movement, and relay control at your own pace.",
+    sector: "INNER AQUEDUCT",
+    threat: "CALM",
+    bottomHint: "Follow the guide to open each lock.",
+    mapName: "CALM CURRENT",
+    energy: 120,
+    obstacles: ["4,5", "6,1"],
+    relays: RELAY_LAYOUT,
+    nodes: NODE_LAYOUT,
+    gates: [
+      { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01"], beatMs: 1200, assisted: true },
+      { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-03"], beatMs: 1200, assisted: true },
+      { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-03", "SOL-04"], beatMs: 1200, assisted: true },
+    ],
+    units: [
+      { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, glyph: "◇" },
+      { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, glyph: "△" },
+      { id: "nyx", name: "NYX", className: "SCOUT DESTROYER", side: "player", x: 2, y: 6, hp: 2, maxHp: 3, move: 3, glyph: "✧" },
+    ],
+    events: [
+      ["Guided training started.", "", "Three simple locks lead to the signal relays."],
+      ["Aqueduct is calm.", "", "No hostiles detected."],
+    ],
+  },
+  tactical: {
+    operation: "OPERATION 042",
+    title: "THE LAST SIGNAL",
+    mission: "Ghosts in the machine",
+    description: "Claim both signal relays. Leave no ship behind.",
+    intel: "Unidentified hostiles are guarding the relay network. Expect resistance.",
+    sector: "V-09 / OUTER RIM",
+    threat: "ELEVATED",
+    bottomHint: "Pulse near hostiles before ending your turn.",
+    mapName: "BRAIDED REACH",
+    energy: 120,
+    obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
+    relays: RELAY_LAYOUT,
+    nodes: NODE_LAYOUT,
+    gates: [
+      { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-03"], beatMs: 800 },
+      { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-01"], beatMs: 680 },
+      { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], beatMs: 600 },
+    ],
+    units: [
+      { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, glyph: "◇" },
+      { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, glyph: "△" },
+      { id: "nyx", name: "NYX", className: "SCOUT DESTROYER", side: "player", x: 2, y: 6, hp: 2, maxHp: 3, move: 3, glyph: "✧" },
+      { id: "warden", name: "WARDEN", className: "HOSTILE CRUISER", side: "enemy", x: 9, y: 1, hp: 3, maxHp: 3, move: 2, glyph: "◆" },
+      { id: "drone", name: "DRONE-7", className: "AUTONOMOUS HUNTER", side: "enemy", x: 10, y: 4, hp: 2, maxHp: 2, move: 2, glyph: "▽" },
+      { id: "sentinel", name: "SENTINEL", className: "SIEGE DESTROYER", side: "enemy", x: 9, y: 6, hp: 3, maxHp: 3, move: 2, glyph: "◈" },
+    ],
+    events: [
+      ["Task force deployed.", "", "Awaiting your orders."],
+      ["Enemy signatures detected.", "enemy", "Three hostile ships."],
+    ],
+  },
+};
+const LEVEL_PALETTES = {
+  beginner: {
+    background: "#081511",
+    star: "#8ecfb178",
+    faintStar: "#83b7a536",
+    tileA: "#111e19",
+    tileB: "#101b18",
+    grid: "rgba(143, 208, 173, .12)",
+    waterEdge: "#07130f",
+    waterShadow: "#388c7050",
+    water: ["#286d5d", "#4b9a7d", "#286d5d"],
+    waterRipple: "rgba(173, 226, 197, .2)",
+    waterShine: "rgba(172, 232, 201, .38)",
+    flowSpeed: 76,
+    node: "#a0e5c1",
+  },
+  tactical: {
+    background: "#090d16",
+    star: "#9de8ed70",
+    faintStar: "#7786a236",
+    tileA: "#111824",
+    tileB: "#101621",
+    grid: "rgba(120, 163, 183, .12)",
+    waterEdge: "#07131e",
+    waterShadow: "#239bd4",
+    water: ["#115376", "#247aa2", "#14536f"],
+    waterRipple: "rgba(83, 200, 229, .22)",
+    waterShine: "rgba(190, 245, 251, .78)",
+    flowSpeed: 42,
+    node: "#62e6f3",
+  },
+};
+let currentLevelId = "beginner";
+const RELAYS = [];
+const LOCK_GATES = [];
+const FLOW_NODES = [];
+const obstacles = new Set();
+const units = [];
 
 const canvas = document.querySelector("#battle-map");
 const ctx = canvas.getContext("2d");
@@ -41,6 +128,9 @@ let energy = 120;
 let combo = 0;
 let bestCombo = 0;
 let lastTiming = null;
+let tutorialVisible = true;
+let tutorialStageKey = "";
+let tutorialHintIndex = 0;
 let cellSize = 0;
 let mapX = 0;
 let mapY = 0;
@@ -55,6 +145,54 @@ const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const shipAt = (x, y) => units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y);
 const relayAt = (x, y) => RELAYS.find((relay) => relay.x === x && relay.y === y);
 const selectedGate = () => LOCK_GATES.find((gate) => gate.id === selectedGateId);
+
+function resetLevelState(levelId) {
+  const config = LEVEL_CONFIGS[levelId];
+  if (!config) return false;
+  currentLevelId = levelId;
+  RELAYS.splice(0, RELAYS.length, ...config.relays.map((relay) => ({ ...relay, owner: null })));
+  LOCK_GATES.splice(0, LOCK_GATES.length, ...config.gates.map((gate) => ({
+    ...gate,
+    sequence: [...gate.sequence],
+    rhythmOrigin: performance.now(),
+    lastInputBeat: -1,
+    progress: 0,
+    unlocked: false,
+    unlockedAt: 0,
+  })));
+  FLOW_NODES.splice(0, FLOW_NODES.length, ...config.nodes.map((node) => ({
+    ...node,
+    active: false,
+    activatedAt: 0,
+    pulseAt: 0,
+    cooldownTurns: 0,
+  })));
+  units.splice(0, units.length, ...config.units.map((unit) => ({
+    ...unit,
+    moved: false,
+    attacked: false,
+    guarded: false,
+    stunned: false,
+  })));
+  obstacles.clear();
+  for (const position of [...config.obstacles, ...LOCK_GATES.map((gate) => `${gate.x},${gate.y}`)]) {
+    obstacles.add(position);
+  }
+  selectedId = units.find((unit) => unit.side === "player")?.id ?? null;
+  selectedGateId = LOCK_GATES[0]?.id ?? null;
+  mode = "move";
+  turn = 1;
+  phase = "player";
+  gameOver = false;
+  energy = config.energy;
+  combo = 0;
+  bestCombo = 0;
+  lastTiming = null;
+  tutorialVisible = true;
+  tutorialStageKey = "";
+  tutorialHintIndex = 0;
+  return true;
+}
 
 function addEvent(message, type = "", detail = "") {
   const item = document.createElement("div");
@@ -71,6 +209,31 @@ function showToast(message) {
   toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+}
+
+function updateLevelPresentation() {
+  const config = LEVEL_CONFIGS[currentLevelId];
+  document.body.dataset.level = currentLevelId;
+  document.querySelector("#operation-label").textContent = config.operation;
+  document.querySelector("#mission-title").textContent = config.title;
+  document.querySelector("#mission-name").textContent = config.mission;
+  document.querySelector("#mission-description").textContent = config.description;
+  document.querySelector("#intel-copy").textContent = config.intel;
+  document.querySelector("#sector-label").textContent = config.sector;
+  document.querySelector("#threat-level").textContent = config.threat;
+  document.querySelector("#bottom-hint-copy").textContent = config.bottomHint;
+  document.querySelector("#map-region-name").innerHTML = `${config.mapName} <span class="map-divider">/</span> 12 × 08`;
+  canvas.setAttribute("aria-label", currentLevelId === "beginner"
+    ? "Calm aqueduct training map with glowing solenoid nodes and simple pin-lock gates."
+    : "Braided aqueduct tactical map with flowing water channels, glowing nodes, and pink pin-lock gates. Select a gate and activate its solenoid sequence to open it.");
+  document.querySelector(".pinlock-rhythm").setAttribute("aria-label", currentLevelId === "beginner"
+    ? "Beginner rhythm meter with a slow beat and a generous timing window. Tap one correct solenoid pin on each beat."
+    : "Tap one correct solenoid pin on each consecutive beat to build a combo.");
+  document.querySelectorAll(".level-button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.level === currentLevelId));
+  });
+  document.querySelector("#intel-card").hidden = currentLevelId === "beginner";
+  document.querySelector("#guide-toggle").hidden = currentLevelId !== "beginner";
 }
 
 function createNodeControls() {
@@ -138,6 +301,9 @@ function updateGateControls() {
 
   document.querySelector("#selected-gate-label").textContent = gate.id;
   document.querySelector("#gate-tempo").textContent = `${Math.round(60000 / gate.beatMs)} BPM`;
+  if (!gate.unlocked) {
+    document.querySelector(".pinlock-rhythm").dataset.beatIndex = getBeatTiming(gate, performance.now()).beatIndex;
+  }
   const state = gate.unlocked
     ? "OPEN — AQUEDUCT PASSAGE CLEAR"
     : `PIN ORDER ${gate.sequence.map((id, index) => `<b class="${index < gate.progress ? "pin-accepted" : ""}">${id}</b>`).join('<i class="pin-arrow">›</i>')}`;
@@ -160,8 +326,8 @@ function getBeatTiming(gate, time) {
   const beatIndex = Math.floor(elapsed / gate.beatMs);
   const phase = (elapsed % gate.beatMs) / gate.beatMs;
   const offset = Math.abs(phase - .5) * gate.beatMs;
-  const perfectWindow = Math.max(55, gate.beatMs * .1);
-  const goodWindow = Math.max(130, gate.beatMs * .23);
+  const perfectWindow = gate.assisted ? gate.beatMs * .18 : Math.max(55, gate.beatMs * .1);
+  const goodWindow = gate.assisted ? gate.beatMs * .4 : Math.max(130, gate.beatMs * .23);
   const rating = offset <= perfectWindow ? "PERFECT" : offset <= goodWindow ? "GOOD" : phase < .5 ? "EARLY" : "LATE";
   return { beatIndex, phase, offset, perfectWindow, goodWindow, rating };
 }
@@ -347,13 +513,26 @@ function updateInterface() {
   const controlled = RELAYS.filter((relay) => relay.owner === "player").length;
   const relayDots = document.querySelectorAll("#relay-dots i");
 
-  document.querySelector("#turn-label").textContent = phase === "player" ? "YOUR TURN" : gameOver ? "MISSION COMPLETE" : "HOSTILE TURN";
+  if (!gameOver && controlled === RELAYS.length) {
+    gameOver = true;
+    showToast("MISSION COMPLETE — BOTH RELAYS SECURED");
+    addEvent("All signal relays secured.", "", "Mission complete.");
+  }
+  if (!gameOver && players.length === 0) {
+    gameOver = true;
+    addEvent("Task force destroyed.", "enemy", "Mission failed.");
+    showToast("MISSION FAILED — TASK FORCE LOST");
+  }
+
+  document.querySelector("#turn-label").textContent = gameOver
+    ? controlled === RELAYS.length ? "MISSION COMPLETE" : "MISSION FAILED"
+    : phase === "player" ? "YOUR TURN" : livingUnits("enemy").length ? "HOSTILE TURN" : "CURRENT FLOWS";
   document.querySelector("#turn-number").textContent = String(turn).padStart(2, "0");
   document.querySelector("#fleet-count").textContent = `${String(players.length).padStart(2, "0")} ACTIVE`;
   document.querySelector("#relay-count").textContent = `${controlled} / ${RELAYS.length}`;
   document.querySelector("#hull-value").innerHTML = `${String(players.reduce((sum, unit) => sum + unit.hp, 0)).padStart(2, "0")} <small>/ ${players.reduce((sum, unit) => sum + unit.maxHp, 0)}</small>`;
   document.querySelector("#energy-value").textContent = energy;
-  document.querySelector("#relay-dots").setAttribute("aria-label", `${controlled} of 2 relays controlled`);
+  document.querySelector("#relay-dots").setAttribute("aria-label", `${controlled} of ${RELAYS.length} relays controlled`);
   relayDots.forEach((dot, index) => dot.classList.toggle("owned", RELAYS[index].owner === "player"));
   document.querySelectorAll(".command-button").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
   modeLabel.textContent = mode === "move" ? "MOVE MODE" : mode === "attack" ? "ATTACK MODE" : "GUARD MODE";
@@ -371,19 +550,10 @@ function updateInterface() {
     selectedShip.innerHTML = `<div class="selected-top"><span class="selected-emblem">◌</span><span class="selected-name"><strong>NO SHIPS</strong><small>TASK FORCE LOST</small></span></div>`;
   }
 
-  if (!gameOver && controlled === RELAYS.length) {
-    gameOver = true;
-    showToast("MISSION COMPLETE — BOTH RELAYS SECURED");
-    addEvent("All signal relays secured.", "", "Mission complete.");
-  }
-  if (!gameOver && players.length === 0) {
-    gameOver = true;
-    addEvent("Task force destroyed.", "enemy", "Mission failed.");
-    showToast("MISSION FAILED — TASK FORCE LOST");
-  }
   updateNodeControls();
   updateGateControls();
   drawMap();
+  updateTutorial();
 }
 
 function resizeCanvas() {
@@ -406,25 +576,26 @@ function drawMap(time = animationTime) {
   animationTime = time;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  const palette = LEVEL_PALETTES[currentLevelId];
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#090d16";
+  ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, width, height);
 
   for (let i = 0; i < 105; i++) {
     const x = ((i * 97 + 31) % Math.max(1, Math.floor(width)));
     const y = ((i * 61 + 19) % Math.max(1, Math.floor(height)));
-    ctx.fillStyle = i % 7 === 0 ? "#9de8ed70" : "#7786a236";
+    ctx.fillStyle = i % 7 === 0 ? palette.star : palette.faintStar;
     ctx.fillRect(x, y, i % 7 === 0 ? 1.5 : 1, i % 7 === 0 ? 1.5 : 1);
   }
 
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? "#111824" : "#101621";
+      ctx.fillStyle = (x + y) % 2 === 0 ? palette.tileA : palette.tileB;
       ctx.fillRect(mapX + x * cellSize + 1, mapY + y * cellSize + 1, cellSize - 2, cellSize - 2);
     }
   }
-  drawWaterways(time);
-  ctx.strokeStyle = "rgba(120, 163, 183, .12)";
+  drawWaterways(time, palette);
+  ctx.strokeStyle = palette.grid;
   ctx.lineWidth = 1;
   for (let x = 0; x <= COLS; x++) {
     ctx.beginPath();
@@ -471,7 +642,7 @@ function drawMap(time = animationTime) {
       }
     }
   }
-  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time);
+  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time, palette.node);
 
   if (selected && mode === "attack" && !selected.attacked) {
     for (const enemy of livingUnits("enemy")) {
@@ -491,14 +662,14 @@ function drawMap(time = animationTime) {
   drawFrame(width, height);
 }
 
-function drawWaterways(time) {
+function drawWaterways(time, palette) {
   const centerY = mapY + ROWS * cellSize / 2;
   const amplitude = cellSize * 1.85;
   const phases = [-Math.PI / 3, Math.PI / 3, Math.PI];
   const gradient = ctx.createLinearGradient(mapX, centerY, mapX + COLS * cellSize, centerY);
-  gradient.addColorStop(0, "#115376");
-  gradient.addColorStop(.48, "#247aa2");
-  gradient.addColorStop(1, "#14536f");
+  gradient.addColorStop(0, palette.water[0]);
+  gradient.addColorStop(.48, palette.water[1]);
+  gradient.addColorStop(1, palette.water[2]);
 
   for (const phase of phases) {
     const path = new Path2D();
@@ -513,10 +684,10 @@ function drawWaterways(time) {
 
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "#07131e";
+    ctx.strokeStyle = palette.waterEdge;
     ctx.lineWidth = cellSize * .82;
     ctx.stroke(path);
-    ctx.shadowColor = "#239bd4";
+    ctx.shadowColor = palette.waterShadow;
     ctx.shadowBlur = cellSize * .24;
     ctx.strokeStyle = "#10435e";
     ctx.lineWidth = cellSize * .66;
@@ -525,12 +696,12 @@ function drawWaterways(time) {
     ctx.strokeStyle = gradient;
     ctx.lineWidth = cellSize * .5;
     ctx.stroke(path);
-    ctx.strokeStyle = "rgba(83, 200, 229, .22)";
+    ctx.strokeStyle = palette.waterRipple;
     ctx.lineWidth = cellSize * .29;
     ctx.stroke(path);
     ctx.setLineDash([cellSize * .19, cellSize * .3]);
-    ctx.lineDashOffset = -time / 42;
-    ctx.strokeStyle = "rgba(190, 245, 251, .78)";
+    ctx.lineDashOffset = -time / palette.flowSpeed;
+    ctx.strokeStyle = palette.waterShine;
     ctx.lineWidth = Math.max(1, cellSize * .035);
     ctx.stroke(path);
     ctx.setLineDash([]);
@@ -590,15 +761,15 @@ function drawLockGate(px, py, gate, time, selected) {
   ctx.restore();
 }
 
-function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time) {
+function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, color) {
   const cx = mapX + (x + .5) * cellSize;
   const cy = mapY + (y + .5) * cellSize;
   const pulse = active ? .84 + Math.sin(time / (cooldownTurns ? 430 : 180) + x) * .16 : .65 + Math.sin(time / 250 + x) * .28;
   ctx.save();
   ctx.globalAlpha = pulse;
-  ctx.shadowColor = "#6af7ff";
+  ctx.shadowColor = color;
   ctx.shadowBlur = active ? cellSize * .4 : cellSize * .28;
-  ctx.strokeStyle = "#62e6f3";
+  ctx.strokeStyle = color;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(cx, cy, cellSize * (active ? .17 : .13), 0, Math.PI * 2);
@@ -608,7 +779,7 @@ function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time) {
     ctx.arc(cx, cy, cellSize * (.24 + Math.sin(time / 210 + x) * .025), 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = "#c3fbff";
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(cx, cy, Math.max(1.8, cellSize * (active ? .075 : .055)), 0, Math.PI * 2);
   ctx.fill();
@@ -797,6 +968,80 @@ function captureRelays() {
   }
 }
 
+function getTutorialContent() {
+  const openGates = LOCK_GATES.filter((gate) => gate.unlocked).length;
+  const gate = LOCK_GATES.find((item) => !item.unlocked);
+  if (gate) {
+    return {
+      key: gate.id,
+      title: `STEP ${openGates + 1} · ${gate.id}`,
+      tips: [
+        `Follow the short code shown above the map: ${gate.sequence.join(" → ")}.`,
+        "Tap the matching glowing node as the needle crosses the wide mint window. The training beat is slow and forgiving.",
+        "A node's first pulse adds 25 energy. Pins still register while its magnetic coil cools down.",
+      ],
+    };
+  }
+  const relaysOwned = RELAYS.filter((relay) => relay.owner === "player").length;
+  if (relaysOwned < RELAYS.length) {
+    return {
+      key: `relays-${relaysOwned}`,
+      title: "STEP 4 · SIGNAL RELAYS",
+      tips: [
+        "Select a ship, choose Move, then click one of its highlighted reachable tiles.",
+        "Move a ship onto each glowing relay marker to claim it. The relays are at grid C-06 and F-08.",
+        "Use End Turn to refresh your fleet's movement. This training route has no hostiles, so take your time.",
+      ],
+    };
+  }
+  return {
+    key: "complete",
+    title: "TRAINING COMPLETE",
+    tips: [
+      "Both relays are secure. You have learned movement, solenoid timing, and pin-lock gates.",
+      "Ready for a challenge? Choose Tactical to play the original mission with hostiles and faster, longer gate codes.",
+    ],
+  };
+}
+
+function updateTutorial() {
+  const card = document.querySelector("#tutorial-card");
+  const toggle = document.querySelector("#guide-toggle");
+  const guided = currentLevelId === "beginner";
+  toggle.hidden = !guided;
+  if (!guided) {
+    card.hidden = true;
+    return;
+  }
+
+  toggle.textContent = tutorialVisible ? "HIDE GUIDE" : "SHOW GUIDE";
+  toggle.setAttribute("aria-pressed", String(tutorialVisible));
+  const content = getTutorialContent();
+  if (content.key !== tutorialStageKey) {
+    tutorialStageKey = content.key;
+    tutorialHintIndex = 0;
+  }
+  card.hidden = !tutorialVisible;
+  document.querySelector("#tutorial-title").textContent = content.title;
+  document.querySelector("#tutorial-copy").textContent = content.tips[tutorialHintIndex];
+  document.querySelector("#tutorial-progress").textContent = `${content.key === "complete" ? "COMPLETE" : content.title.split(" · ")[0]} · HINT ${tutorialHintIndex + 1}/${content.tips.length}`;
+}
+
+function selectLevel(levelId) {
+  if (!LEVEL_CONFIGS[levelId]) return;
+  if (levelId === currentLevelId) return;
+  if (phase !== "player") {
+    showToast("Wait until your turn to change levels.");
+    return;
+  }
+  resetLevelState(levelId);
+  eventList.replaceChildren();
+  updateLevelPresentation();
+  for (const [message, type, detail] of LEVEL_CONFIGS[levelId].events) addEvent(message, type, detail);
+  updateInterface();
+  showToast(`${LEVEL_CONFIGS[levelId].title} ready.`);
+}
+
 function handleMapClick(event) {
   if (phase !== "player" || gameOver) return;
   const rect = canvas.getBoundingClientRect();
@@ -867,9 +1112,10 @@ function attack(attacker, target) {
 
 function enemyTurn() {
   if (phase !== "player" || gameOver) return;
+  const hostilePresence = livingUnits("enemy").length > 0;
   phase = "enemy";
   updateInterface();
-  showToast("Hostile fleet movement detected.");
+  showToast(hostilePresence ? "Hostile fleet movement detected." : "Aqueduct current refreshing.");
   setTimeout(() => {
     for (const enemy of livingUnits("enemy")) {
       if (enemy.stunned) {
@@ -909,7 +1155,7 @@ function enemyTurn() {
       unit.guarded = false;
     }
     mode = "move";
-    addEvent("Command channel restored.", "", `Turn ${String(turn).padStart(2, "0")} — your orders.`);
+    addEvent(hostilePresence ? "Command channel restored." : "Fleet ready.", "", `Turn ${String(turn).padStart(2, "0")} — your orders.`);
     updateInterface();
   }, 450);
 }
@@ -959,16 +1205,29 @@ reducedMotion.addEventListener("change", () => {
   if (reducedMotion.matches) drawMap();
   else requestAnimationFrame(animateMap);
 });
+document.querySelectorAll(".level-button").forEach((button) => {
+  button.addEventListener("click", () => selectLevel(button.dataset.level));
+});
+document.querySelector("#guide-toggle").addEventListener("click", () => {
+  tutorialVisible = !tutorialVisible;
+  updateTutorial();
+});
+document.querySelector("#tutorial-next").addEventListener("click", () => {
+  const content = getTutorialContent();
+  tutorialHintIndex = (tutorialHintIndex + 1) % content.tips.length;
+  updateTutorial();
+});
 window.setInterval(() => {
   if (reducedMotion.matches) updateGateBeat(performance.now());
 }, 50);
 new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 window.addEventListener("resize", resizeCanvas);
 
+resetLevelState(currentLevelId);
 createNodeControls();
 createGateControls();
-addEvent("Task force deployed.", "", "Awaiting your orders.");
-addEvent("Enemy signatures detected.", "enemy", "Three hostile ships.");
+updateLevelPresentation();
+for (const [message, type, detail] of LEVEL_CONFIGS[currentLevelId].events) addEvent(message, type, detail);
 updateInterface();
 updateGateBeat(performance.now());
 requestAnimationFrame(animateMap);

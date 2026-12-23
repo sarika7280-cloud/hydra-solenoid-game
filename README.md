@@ -6,6 +6,13 @@ A futuristic, turn-based tactical strategy game built with vanilla HTML, CSS, Ja
 
 Open `index.html` in a modern browser. No build step, package install, or server is required. The fonts load from Google Fonts; system fallbacks are provided.
 
+## Levels
+
+- **Beginner — The Quiet Crossing:** a calm, enemy-free aqueduct with three short pin codes, slow forgiving beats, and an interactive guide. Use **Next Hint** to cycle tips; the guide advances as gates open and relays are captured.
+- **Tactical — The Last Signal:** the original mission with hostile ships, magnetic pulses, and longer, faster rhythmic gate sequences.
+
+Switching levels restarts the current mission.
+
 ## Project structure
 
 ```text
@@ -24,7 +31,8 @@ hydra-solenoid/
 - In **Attack** mode, click a hostile ship in range to fire once per turn.
 - In **Guard** mode, sacrifice the selected ship's turn to protect its hull.
 - Click or keyboard-focus a glowing solenoid node to route **25 energy** on its first pulse. Pulses stun hostiles within two tiles for one enemy phase and cool down for two turns; time them before ending your turn. Node pins still register during cooldown.
-- Select a pink pin-lock gate to view its node code and beat. Enter one correct pin on each consecutive beat; **PERFECT** or **GOOD** hits build a combo, while missed beats or wrong pins reset the chain. Later gates speed up.
+- Select a pink pin-lock gate to view its node code and beat. Enter one correct pin on each consecutive beat; **PERFECT** or **GOOD** hits build a combo, while missed beats or wrong pins reset the chain. Later Tactical gates speed up.
+- In Beginner, follow the guide beside your fleet and use **Next Hint** for another tip. The level selector switches between training and the full tactical mission.
 - End your turn to let the hostile fleet move and attack.
 - Capture both signal relays to complete the mission.
 - Keyboard shortcuts: **M** Move, **A** Attack, **G** Guard, **Enter** End turn.
