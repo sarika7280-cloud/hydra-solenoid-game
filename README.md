@@ -1,6 +1,6 @@
 # Hydra Solenoid
 
-A futuristic, turn-based tactical strategy game built with vanilla HTML, CSS, JavaScript, and Canvas. Command your fleet through a braided aqueduct map with animated water channels, glowing relay nodes, and movement-blocking pink lock gates.
+A futuristic, turn-based tactical strategy game built with vanilla HTML, CSS, JavaScript, and Canvas. Command your fleet through a braided aqueduct map with animated water channels, glowing relay nodes, movement-blocking pink lock gates, and silted floodgates.
 
 ## Run locally
 
@@ -8,8 +8,8 @@ Open `index.html` in a modern browser. No build step, package install, or server
 
 ## Levels
 
-- **Beginner — The Quiet Crossing:** a calm, enemy- and EMP-free aqueduct with three short pin codes, slow forgiving beats, and an interactive guide. Use **Next Hint** to cycle tips; the guide advances as gates open and relays are captured.
-- **Tactical — The Last Signal:** the original mission with hostile ships, magnetic pulses, longer, faster rhythmic gate sequences, and periodic EMP interference.
+- **Beginner — The Quiet Crossing:** a calm, enemy- and EMP-free aqueduct with two silted floodgates, three short pin codes, slow forgiving beats, and an interactive guide. Use **Next Hint** to cycle tips; the guide advances as gates open and relays are captured.
+- **Tactical — The Last Signal:** the original mission with hostile ships, four silted floodgates, magnetic pulses, longer, faster rhythmic gate sequences, and periodic EMP interference.
 
 Switching levels restarts the current mission.
 
@@ -28,6 +28,7 @@ hydra-solenoid/
 
 - Select a fleet ship from the left panel or the map.
 - In **Move** mode, click a highlighted tile to reposition. Terrain and ships block movement.
+- Silted floodgates are impassable terrain and can bury nodes beneath the silt. A buried node cannot pulse or enter a gate code until repositioned. Drag a node to an open tile or focus it and use the arrow keys to move it one tile at a time; nodes cannot be placed on obstacles, ships, relays, or gates.
 - In **Attack** mode, click a hostile ship in range to fire once per turn.
 - In **Guard** mode, sacrifice the selected ship's turn to protect its hull.
 - Click or keyboard-focus a glowing solenoid node to route **25 energy** on its first pulse. Pulses stun hostiles within two tiles for one enemy phase and cool down for two turns; time them before ending your turn. Node pins still register during cooldown.

@@ -118,12 +118,15 @@ body[data-level="beginner"] .beat-perfect { left: 32%; width: 36%; }
 .canvas-wrap { min-height: 0; flex: 1; position: relative; background: #090d16; overflow: hidden; }
 #battle-map { width: 100%; height: 100%; display: block; cursor: crosshair; }
 .map-node-controls { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.map-node-target { position: absolute; width: 42px; height: 42px; padding: 0; transform: translate(-50%, -50%); border: 1px solid transparent; border-radius: 50%; background: transparent; pointer-events: auto; cursor: pointer; transition: border-color .16s, background .16s, box-shadow .16s; }
+.map-node-target { position: absolute; width: 42px; height: 42px; padding: 0; transform: translate(-50%, -50%); border: 1px solid transparent; border-radius: 50%; background: transparent; pointer-events: auto; cursor: grab; touch-action: none; transition: border-color .16s, background .16s, box-shadow .16s; }
+.map-node-target.dragging { cursor: grabbing; border-color: #a6ffff; background: #79f2ef26; box-shadow: 0 0 19px #79f2ef8a; }
 .map-node-target:hover { border-color: #79f2ef8c; background: #79f2ef12; box-shadow: 0 0 15px #79f2ef3b; }
 .map-node-target[aria-pressed="true"] { border-color: #79f2ef36; }
 .map-node-target.emp-warning { border-color: #ffd479; background: #ffc86a1b; box-shadow: 0 0 16px #ffc86a70; animation: emp-alert .65s ease-in-out infinite alternate; }
 .map-node-target.emp-disabled { border-color: #e99c65; background: #ad56331c; box-shadow: 0 0 12px #f0985b48; opacity: .9; }
 .map-node-target.emp-disabled .node-cooldown { min-width: 33px; border-color: #a9684d; background: #21140fee; color: #ffc08c; }
+.map-node-target.silt-blocked { border-color: #d59861; background: #9e60321c; box-shadow: 0 0 12px #d5986150; }
+.map-node-target.silt-blocked .node-cooldown { border-color: #a57954; background: #241a15ee; color: #efb77e; }
 .map-node-target:disabled { cursor: not-allowed; }
 .node-cooldown { position: absolute; top: calc(100% - 2px); left: 50%; min-width: 20px; padding: 2px 3px; transform: translateX(-50%); border: 1px solid #33434d; background: #09121bea; color: #a7bdc3; font: 7px var(--mono); letter-spacing: .4px; }
 .map-node-target.cooling .node-cooldown { border-color: #6e4d43; color: #f1b08b; }
@@ -167,6 +170,7 @@ body[data-level="beginner"] .beat-perfect { left: 32%; width: 36%; }
 .legend-dot.channel { background: #50b7e6; box-shadow: 0 0 6px #50b7e6; }
 .legend-dot.node { background: #79f2ef; box-shadow: 0 0 7px #79f2ef; }
 .legend-dot.lock { background: #ff63cb; box-shadow: 0 0 6px #ff63cb; }
+.legend-dot.silt { background: #e5a05e; box-shadow: 0 0 6px #e5a05e; }
 #cursor-coords { color: #596473; }
 
 .command-panel { padding-bottom: 0; }

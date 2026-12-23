@@ -8,20 +8,27 @@ const NODE_LAYOUT = [
   { id: "SOL-03", x: 9, y: 4 },
   { id: "SOL-04", x: 10, y: 6 },
 ];
+const SILT_GATE_LAYOUT = [
+  { id: "SILT-01", x: 3, y: 5 },
+  { id: "SILT-02", x: 5, y: 4 },
+  { id: "SILT-03", x: 8, y: 4 },
+  { id: "SILT-04", x: 10, y: 6 },
+];
 const RELAY_LAYOUT = [{ x: 5, y: 2 }, { x: 7, y: 5 }];
 const LEVEL_CONFIGS = {
   beginner: {
     operation: "TRAINING / 01",
     title: "THE QUIET CROSSING",
     mission: "Quiet crossing training",
-    description: "Open the locks and guide your fleet through calm waters. Take your time.",
-    intel: "No hostiles detected. Practice solenoid timing, movement, and relay control at your own pace.",
+    description: "Open the locks and guide your fleet through calm waters, steering around silted floodgates. Take your time.",
+    intel: "No hostiles detected. Practice solenoid timing, movement, and relay control at your own pace; route around silted floodgates.",
     sector: "INNER AQUEDUCT",
     threat: "CALM",
-    bottomHint: "Follow the guide to open each lock.",
+    bottomHint: "Route around silted gates; nodes can be repositioned.",
     mapName: "CALM CURRENT",
     energy: 120,
     obstacles: ["4,5", "6,1"],
+    siltGates: [SILT_GATE_LAYOUT[0], SILT_GATE_LAYOUT[3]],
     relays: RELAY_LAYOUT,
     nodes: NODE_LAYOUT,
     gates: [
@@ -44,13 +51,14 @@ const LEVEL_CONFIGS = {
     title: "THE LAST SIGNAL",
     mission: "Ghosts in the machine",
     description: "Claim both signal relays. Leave no ship behind.",
-    intel: "Hostiles guard the relays. EMP warnings mark the last-used solenoid before it goes offline for two turns; strikes repeat every four turns.",
+    intel: "Hostiles guard the relays. Silted floodgates block routes; reposition nodes around them. EMP warnings mark the last-used solenoid before it goes offline for two turns.",
     sector: "V-09 / OUTER RIM",
     threat: "ELEVATED",
-    bottomHint: "Pulse near hostiles before ending your turn.",
+    bottomHint: "Reroute around silted floodgates; reposition nodes to keep channels clear.",
     mapName: "BRAIDED REACH",
     energy: 120,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
+    siltGates: SILT_GATE_LAYOUT,
     relays: RELAY_LAYOUT,
     nodes: NODE_LAYOUT,
     gates: [
@@ -107,6 +115,7 @@ const LEVEL_PALETTES = {
 let currentLevelId = "beginner";
 const RELAYS = [];
 const LOCK_GATES = [];
+const SILT_GATES = [];
 const FLOW_NODES = [];
 const obstacles = new Set();
 const units = [];
@@ -135,6 +144,8 @@ let tutorialStageKey = "";
 let tutorialHintIndex = 0;
 let lastActivatedNodeId = null;
 let empWarningActive = false;
+let nodeDrag = null;
+let suppressNodeClick = false;
 let cellSize = 0;
 let mapX = 0;
 let mapY = 0;
@@ -164,6 +175,7 @@ function resetLevelState(levelId) {
     unlocked: false,
     unlockedAt: 0,
   })));
+  SILT_GATES.splice(0, SILT_GATES.length, ...config.siltGates.map((gate) => ({ ...gate })));
   FLOW_NODES.splice(0, FLOW_NODES.length, ...config.nodes.map((node) => ({
     ...node,
     active: false,
@@ -180,7 +192,7 @@ function resetLevelState(levelId) {
     stunned: false,
   })));
   obstacles.clear();
-  for (const position of [...config.obstacles, ...LOCK_GATES.map((gate) => `${gate.x},${gate.y}`)]) {
+  for (const position of [...config.obstacles, ...LOCK_GATES.map((gate) => `${gate.x},${gate.y}`), ...SILT_GATES.map((gate) => `${gate.x},${gate.y}`)]) {
     obstacles.add(position);
   }
   selectedId = units.find((unit) => unit.side === "player")?.id ?? null;
@@ -198,6 +210,8 @@ function resetLevelState(levelId) {
   tutorialHintIndex = 0;
   lastActivatedNodeId = null;
   empWarningActive = false;
+  nodeDrag = null;
+  suppressNodeClick = false;
   return true;
 }
 
@@ -231,8 +245,8 @@ function updateLevelPresentation() {
   document.querySelector("#bottom-hint-copy").textContent = config.bottomHint;
   document.querySelector("#map-region-name").innerHTML = `${config.mapName} <span class="map-divider">/</span> 12 × 08`;
   canvas.setAttribute("aria-label", currentLevelId === "beginner"
-    ? "Calm aqueduct training map with glowing solenoid nodes and simple pin-lock gates."
-    : "Braided aqueduct tactical map with flowing water channels, glowing nodes, and pink pin-lock gates. Select a gate and activate its solenoid sequence to open it.");
+    ? "Calm aqueduct training map with glowing, repositionable solenoid nodes, silted floodgates, and simple pin-lock gates."
+    : "Braided aqueduct tactical map with flowing water channels, repositionable glowing nodes, silted floodgates, and pink pin-lock gates. Select a gate and activate its solenoid sequence to open it.");
   document.querySelector(".pinlock-rhythm").setAttribute("aria-label", currentLevelId === "beginner"
     ? "Beginner rhythm meter with a slow beat and a generous timing window. Tap one correct solenoid pin on each beat."
     : "Tap one correct solenoid pin on each consecutive beat to build a combo.");
@@ -241,6 +255,107 @@ function updateLevelPresentation() {
   });
   document.querySelector("#intel-card").hidden = currentLevelId === "beginner";
   document.querySelector("#guide-toggle").hidden = currentLevelId !== "beginner";
+}
+
+function nodePlacementIsOpen(node, x, y) {
+  const key = `${x},${y}`;
+  return x >= 0 && x < COLS && y >= 0 && y < ROWS
+    && !obstacles.has(key)
+    && !shipAt(x, y)
+    && !relayAt(x, y)
+    && !LOCK_GATES.some((gate) => gate.x === x && gate.y === y)
+    && !FLOW_NODES.some((other) => other.id !== node.id && other.x === x && other.y === y);
+}
+
+function beginNodeDrag(nodeId, button, event) {
+  const node = FLOW_NODES.find((item) => item.id === nodeId);
+  if (!event.isPrimary || event.button !== 0 || !node || button.disabled || phase !== "player" || gameOver) return;
+  nodeDrag = {
+    nodeId,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: node.x,
+    originY: node.y,
+    dragging: false,
+  };
+  button.setPointerCapture(event.pointerId);
+}
+
+function moveNodeDrag(event) {
+  if (!nodeDrag || event.pointerId !== nodeDrag.pointerId) return;
+  if (!nodeDrag.dragging && Math.hypot(event.clientX - nodeDrag.startX, event.clientY - nodeDrag.startY) < 7) return;
+  nodeDrag.dragging = true;
+  event.currentTarget.classList.add("dragging");
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left - mapX) / cellSize);
+  const y = Math.floor((event.clientY - rect.top - mapY) / cellSize);
+  const node = FLOW_NODES.find((item) => item.id === nodeDrag.nodeId);
+  if (!node || !nodePlacementIsOpen(node, x, y) || (node.x === x && node.y === y)) return;
+  node.x = x;
+  node.y = y;
+  updateNodeControls();
+  drawMap();
+}
+
+function finishNodeDrag(event) {
+  if (!nodeDrag || event.pointerId !== nodeDrag.pointerId) return;
+  const drag = nodeDrag;
+  nodeDrag = null;
+  event.currentTarget.classList.remove("dragging");
+  if (!drag.dragging) return;
+  suppressNodeClick = true;
+  setTimeout(() => { suppressNodeClick = false; }, 0);
+  const node = FLOW_NODES.find((item) => item.id === drag.nodeId);
+  if (!node) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left - mapX) / cellSize);
+  const y = Math.floor((event.clientY - rect.top - mapY) / cellSize);
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return showToast("Drop the node on an open map tile.");
+  if (!nodePlacementIsOpen(node, x, y)) return showToast("Blocked or occupied tile — node kept at its last clear position.");
+  if (node.x !== drag.originX || node.y !== drag.originY) {
+    const grid = `${String.fromCharCode(65 + node.y)}-${String(node.x + 1).padStart(2, "0")}`;
+    addEvent(`${node.id} solenoid repositioned.`, "", `Grid ${grid}.`);
+    showToast(`${node.id} repositioned to ${grid}.`);
+    updateInterface();
+  }
+}
+
+function cancelNodeDrag(event) {
+  if (!nodeDrag || event.pointerId !== nodeDrag.pointerId) return;
+  const drag = nodeDrag;
+  nodeDrag = null;
+  event.currentTarget.classList.remove("dragging");
+  if (!drag.dragging) return;
+  const node = FLOW_NODES.find((item) => item.id === drag.nodeId);
+  if (node) {
+    node.x = drag.originX;
+    node.y = drag.originY;
+  }
+  updateInterface();
+}
+
+function moveNodeByKey(nodeId, event) {
+  const offsets = {
+    ArrowUp: [0, -1],
+    ArrowRight: [1, 0],
+    ArrowDown: [0, 1],
+    ArrowLeft: [-1, 0],
+  };
+  const offset = offsets[event.key];
+  if (!offset) return;
+  event.preventDefault();
+  const node = FLOW_NODES.find((item) => item.id === nodeId);
+  if (!node || phase !== "player" || gameOver || node.empDisabledTurns > 0) return;
+  const x = node.x + offset[0];
+  const y = node.y + offset[1];
+  if (!nodePlacementIsOpen(node, x, y)) return showToast("Node cannot be placed on blocked or occupied terrain.");
+  node.x = x;
+  node.y = y;
+  const grid = `${String.fromCharCode(65 + y)}-${String(x + 1).padStart(2, "0")}`;
+  addEvent(`${node.id} solenoid repositioned.`, "", `Grid ${grid}.`);
+  showToast(`${node.id} repositioned to ${grid}.`);
+  updateInterface();
 }
 
 function createNodeControls() {
@@ -254,8 +369,18 @@ function createNodeControls() {
     button.append(cooldown);
     button.addEventListener("click", (event) => {
       event.stopPropagation();
+      if (suppressNodeClick) {
+        suppressNodeClick = false;
+        return;
+      }
       activateNode(node.id);
     });
+    button.addEventListener("pointerdown", (event) => beginNodeDrag(node.id, button, event));
+    button.addEventListener("pointermove", moveNodeDrag);
+    button.addEventListener("pointerup", finishNodeDrag);
+    button.addEventListener("pointercancel", cancelNodeDrag);
+    button.addEventListener("lostpointercapture", cancelNodeDrag);
+    button.addEventListener("keydown", (event) => moveNodeByKey(node.id, event));
     nodeControls.append(button);
   }
   updateNodeControls();
@@ -271,17 +396,19 @@ function updateNodeControls() {
     button.style.left = `${((mapX + (node.x + .5) * cellSize) / canvas.clientWidth) * 100}%`;
     button.style.top = `${((mapY + (node.y + .5) * cellSize) / canvas.clientHeight) * 100}%`;
     const empDisabled = node.empDisabledTurns > 0;
+    const silted = SILT_GATES.some((siltGate) => siltGate.x === node.x && siltGate.y === node.y);
     const empWarning = empWarningActive && node.id === lastActivatedNodeId;
     button.disabled = phase !== "player" || gameOver || empDisabled;
     button.classList.toggle("cooling", node.cooldownTurns > 0);
     button.classList.toggle("emp-warning", empWarning);
     button.classList.toggle("emp-disabled", empDisabled);
-    button.querySelector(".node-cooldown").textContent = empDisabled ? `EMP ${node.empDisabledTurns}T` : node.cooldownTurns > 0 ? `${node.cooldownTurns}T` : "";
+    button.classList.toggle("silt-blocked", silted);
+    button.querySelector(".node-cooldown").textContent = empDisabled ? `EMP ${node.empDisabledTurns}T` : silted ? "SILT" : node.cooldownTurns > 0 ? `${node.cooldownTurns}T` : "";
     button.setAttribute("aria-pressed", String(node.active));
-    const pulseStatus = empDisabled ? "pulse and pin input unavailable" : node.cooldownTurns > 0 ? `magnetic pulse cooling for ${node.cooldownTurns} turn(s)` : "magnetic pulse ready";
+    const pulseStatus = empDisabled ? "pulse and pin input unavailable" : silted ? "pulse and pin input unavailable until repositioned" : node.cooldownTurns > 0 ? `magnetic pulse cooling for ${node.cooldownTurns} turn(s)` : "magnetic pulse ready";
     const empStatus = empDisabled ? `disabled by EMP for ${node.empDisabledTurns} turn(s)` : empWarning ? "EMP warning, discharge expected next turn" : "";
-    button.setAttribute("aria-label", `${node.id} solenoid node, ${empDisabled ? "temporarily offline" : node.active ? "online" : "inactive"}, ${pulseStatus}${empStatus ? `, ${empStatus}` : ""}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${node.active ? "." : ". First activation routes 25 energy to the fleet."}`);
-    button.title = `${node.id} — ${empStatus || pulseStatus}${gate && !gate.unlocked ? ` — pin for ${gate.id}` : ""}`;
+    button.setAttribute("aria-label", `${node.id} solenoid node, ${empDisabled ? "temporarily offline" : silted ? "buried by silt" : node.active ? "online" : "inactive"}, ${pulseStatus}${empStatus ? `, ${empStatus}` : ""}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${silted ? ". Move to a clear tile before activating." : node.active ? "." : ". First activation routes 25 energy to the fleet."} Drag to reposition, or use arrow keys.${silted ? "" : " Enter activates."}`);
+    button.title = `${node.id} — ${empStatus || pulseStatus}. Drag or use arrow keys to reposition.${silted ? " Move to a clear tile before activating." : " Enter or click to activate."}${gate && !gate.unlocked ? ` Pin for ${gate.id}.` : ""}`;
   }
 }
 
@@ -407,6 +534,7 @@ function activateNode(id) {
   const node = FLOW_NODES.find((item) => item.id === id);
   if (!node) return;
   if (node.empDisabledTurns > 0) return showToast(`${node.id} disabled by EMP — ${node.empDisabledTurns} turn(s) remaining.`);
+  if (SILT_GATES.some((gate) => gate.x === node.x && gate.y === node.y)) return showToast(`${node.id} is buried by silt — reposition it onto a clear tile first.`);
   if (phase !== "player" || gameOver) return showToast("Solenoid nodes can only be activated on your turn.");
 
   const now = performance.now();
@@ -636,7 +764,9 @@ function drawMap(time = animationTime) {
       const key = `${x},${y}`;
       const isObstacle = obstacles.has(key);
       const gate = LOCK_GATES.find((item) => item.x === x && item.y === y);
+      const siltGate = SILT_GATES.find((item) => item.x === x && item.y === y);
       if (gate) drawLockGate(px, py, gate, time, gate.id === selectedGateId);
+      else if (siltGate) drawSiltedFloodgate(px, py, time);
       else if (isObstacle) drawAsteroid(px, py);
       if (reachable.has(key)) {
         ctx.fillStyle = "rgba(76, 201, 191, .11)";
@@ -661,7 +791,8 @@ function drawMap(time = animationTime) {
   }
   for (const node of FLOW_NODES) {
     const empWarning = empWarningActive && node.id === lastActivatedNodeId;
-    drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time, palette.node, empWarning, node.empDisabledTurns);
+    const silted = SILT_GATES.some((gate) => gate.x === node.x && gate.y === node.y);
+    drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time, palette.node, empWarning, node.empDisabledTurns, silted);
   }
 
   if (selected && mode === "attack" && !selected.attacked) {
@@ -781,11 +912,11 @@ function drawLockGate(px, py, gate, time, selected) {
   ctx.restore();
 }
 
-function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, color, empWarning, empDisabledTurns) {
+function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, color, empWarning, empDisabledTurns, silted) {
   const cx = mapX + (x + .5) * cellSize;
   const cy = mapY + (y + .5) * cellSize;
   const pulse = active ? .84 + Math.sin(time / (cooldownTurns ? 430 : 180) + x) * .16 : .65 + Math.sin(time / 250 + x) * .28;
-  const statusColor = empDisabledTurns > 0 ? "#eea66f" : empWarning ? "#ffe08b" : color;
+  const statusColor = empDisabledTurns > 0 ? "#eea66f" : silted ? "#d59a64" : empWarning ? "#ffe08b" : color;
   ctx.save();
   ctx.globalAlpha = empDisabledTurns > 0 ? .62 + Math.sin(time / 160) * .12 : pulse;
   ctx.shadowColor = statusColor;
@@ -800,14 +931,14 @@ function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, c
     ctx.arc(cx, cy, cellSize * (.24 + Math.sin(time / 210 + x) * .025), 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (empWarning || empDisabledTurns > 0) {
+  if (empWarning || empDisabledTurns > 0 || silted) {
     ctx.globalAlpha = empDisabledTurns > 0 ? .9 : .72 + Math.sin(time / 130) * .2;
     ctx.strokeStyle = statusColor;
     ctx.lineWidth = Math.max(1, cellSize * .035);
     ctx.beginPath();
-    ctx.arc(cx, cy, cellSize * (empDisabledTurns > 0 ? .32 : .34 + Math.sin(time / 150) * .035), 0, Math.PI * 2);
+    ctx.arc(cx, cy, cellSize * (empDisabledTurns > 0 || silted ? .32 : .34 + Math.sin(time / 150) * .035), 0, Math.PI * 2);
     ctx.stroke();
-    if (empDisabledTurns > 0) {
+    if (empDisabledTurns > 0 || silted) {
       const mark = cellSize * .08;
       ctx.beginPath();
       ctx.moveTo(cx - mark, cy - mark);
@@ -860,6 +991,51 @@ function drawAsteroid(px, py) {
   ctx.stroke();
   ctx.fillStyle = "#616b7a";
   ctx.fillRect(cx - r * .25, cy - r * .15, 2, 2);
+}
+
+function drawSiltedFloodgate(px, py, time) {
+  const inset = cellSize * .12;
+  const pulse = .72 + Math.sin(time / 380) * .12;
+  ctx.save();
+  ctx.fillStyle = "rgba(28, 25, 27, .96)";
+  ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+  ctx.fillStyle = "rgba(126, 83, 49, .62)";
+  ctx.beginPath();
+  ctx.moveTo(px + inset, py + cellSize * .68);
+  ctx.quadraticCurveTo(px + cellSize * .48, py + cellSize * .53, px + cellSize - inset, py + cellSize * .7);
+  ctx.lineTo(px + cellSize - inset, py + cellSize - inset);
+  ctx.lineTo(px + inset, py + cellSize - inset);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = "#e5a05e";
+  ctx.shadowBlur = cellSize * .16;
+  ctx.strokeStyle = `rgba(237, 173, 111, ${pulse})`;
+  ctx.lineWidth = Math.max(1.2, cellSize * .045);
+  ctx.strokeRect(px + inset, py + inset, cellSize - inset * 2, cellSize - inset * 2);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#a57954";
+  ctx.lineWidth = Math.max(1.4, cellSize * .055);
+  for (const fraction of [.34, .51, .68]) {
+    const barX = px + cellSize * fraction;
+    ctx.beginPath();
+    ctx.moveTo(barX, py + cellSize * .2);
+    ctx.lineTo(barX, py + cellSize * .71);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#e5a05e";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(px + cellSize * .25, py + cellSize * .24);
+  ctx.lineTo(px + cellSize * .75, py + cellSize * .24);
+  ctx.moveTo(px + cellSize * .29, py + cellSize * .3);
+  ctx.lineTo(px + cellSize * .71, py + cellSize * .3);
+  ctx.stroke();
+  ctx.fillStyle = "#f4bd81";
+  ctx.font = `${Math.max(5, cellSize * .085)}px "DM Mono", monospace`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("SILT", px + cellSize / 2, py + cellSize * .88);
+  ctx.restore();
 }
 
 function drawRelay(px, py, owner) {
@@ -1017,6 +1193,7 @@ function getTutorialContent() {
         `Follow the short code shown above the map: ${gate.sequence.join(" → ")}.`,
         "Tap the matching glowing node as the needle crosses the wide mint window. The training beat is slow and forgiving.",
         "A node's first pulse adds 25 energy. Pins still register while its magnetic coil cools down.",
+        "Drag a node to an open tile to reposition it around silted floodgates. Arrow keys also move a focused node.",
       ],
     };
   }
@@ -1029,6 +1206,7 @@ function getTutorialContent() {
         "Select a ship, choose Move, then click one of its highlighted reachable tiles.",
         "Move a ship onto each glowing relay marker to claim it. The relays are at grid C-06 and F-08.",
         "Use End Turn to refresh your fleet's movement. This training route has no hostiles, so take your time.",
+        "Floodgates block movement; reposition solenoid nodes onto clear tiles to keep your pulse coverage useful.",
       ],
     };
   }
