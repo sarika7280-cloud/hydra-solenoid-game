@@ -23,6 +23,7 @@ hydra-solenoid/
 - In **Move** mode, click a highlighted tile to reposition. Terrain and ships block movement.
 - In **Attack** mode, click a hostile ship in range to fire once per turn.
 - In **Guard** mode, sacrifice the selected ship's turn to protect its hull.
+- Click or keyboard-focus a glowing solenoid node to activate it and route **25 energy** to your fleet. Each node can be activated once per mission.
 - End your turn to let the hostile fleet move and attack.
 - Capture both signal relays to complete the mission.
 - Keyboard shortcuts: **M** Move, **A** Attack, **G** Guard, **Enter** End turn.

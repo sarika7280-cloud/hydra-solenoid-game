@@ -95,6 +95,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .map-expand { width: 23px; height: 23px; margin-left: 8px; font-size: 16px; line-height: 1; }
 .canvas-wrap { min-height: 0; flex: 1; position: relative; background: #090d16; overflow: hidden; }
 #battle-map { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.map-node-controls { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.map-node-target { position: absolute; width: 42px; height: 42px; padding: 0; transform: translate(-50%, -50%); border: 1px solid transparent; border-radius: 50%; background: transparent; pointer-events: auto; cursor: pointer; transition: border-color .16s, background .16s, box-shadow .16s; }
+.map-node-target:hover { border-color: #79f2ef8c; background: #79f2ef12; box-shadow: 0 0 15px #79f2ef3b; }
+.map-node-target[aria-pressed="true"] { border-color: #79f2ef36; }
+.map-node-target:disabled { cursor: not-allowed; }
 .map-toast { position: absolute; left: 50%; bottom: 13px; transform: translate(-50%, 8px); padding: 8px 13px; opacity: 0; pointer-events: none; border: 1px solid #365358; background: #101d22ee; color: #b8e8e2; font: 9px var(--mono); letter-spacing: .5px; transition: opacity .18s, transform .18s; white-space: nowrap; }
 .map-toast.show { opacity: 1; transform: translate(-50%, 0); }
 .map-bottomline { height: 34px; flex: none; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #202634; color: #75808f; font-size: 8px; letter-spacing: .5px; }
@@ -102,6 +107,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .map-legend, .map-legend > span { display: flex; align-items: center; }
 .map-legend { gap: 11px; color: #8996a5; }
 .map-legend > span { gap: 4px; }
+.map-legend b { color: #b6d1d3; font: 8px var(--mono); }
 .legend-dot { width: 5px; height: 5px; display: inline-block; border-radius: 50%; background: #54b8f5; }
 .legend-dot.channel { background: #50b7e6; box-shadow: 0 0 6px #50b7e6; }
 .legend-dot.node { background: #79f2ef; box-shadow: 0 0 7px #79f2ef; }
@@ -218,6 +224,8 @@ kbd { padding: 2px 4px; border: 1px solid #303746; color: #7c8796; font: 8px var
   .map-bottomline { padding: 0 7px; font-size: 7px; }
   .map-legend { gap: 6px; }
   .map-legend > span { gap: 3px; }
+  .map-legend b { font-size: 7px; }
+  .map-node-target { width: 38px; height: 38px; }
   #cursor-coords { display: none; }
   .fleet-card { grid-template-columns: 25px 1fr; }
   .ship-avatar { width: 24px; height: 24px; }

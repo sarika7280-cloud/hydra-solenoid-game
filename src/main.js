@@ -2,7 +2,12 @@ const COLS = 12;
 const ROWS = 8;
 const RELAYS = [{ x: 5, y: 2, owner: null }, { x: 7, y: 5, owner: null }];
 const LOCK_GATES = new Set(["4,1", "7,4", "8,3"]);
-const FLOW_NODES = [{ x: 2, y: 3 }, { x: 5, y: 4 }, { x: 9, y: 4 }, { x: 10, y: 6 }];
+const FLOW_NODES = [
+  { id: "SOL-01", x: 2, y: 3, active: false, activatedAt: 0 },
+  { id: "SOL-02", x: 5, y: 4, active: false, activatedAt: 0 },
+  { id: "SOL-03", x: 9, y: 4, active: false, activatedAt: 0 },
+  { id: "SOL-04", x: 10, y: 6, active: false, activatedAt: 0 },
+];
 const obstacles = new Set(["4,1", "4,5", "5,5", "6,1", "7,4", "8,3", "9,6", "2,6"]);
 const units = [
   { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "◇" },
@@ -15,6 +20,7 @@ const units = [
 
 const canvas = document.querySelector("#battle-map");
 const ctx = canvas.getContext("2d");
+const nodeControls = document.querySelector("#map-node-controls");
 const selectedShip = document.querySelector("#selected-ship");
 const fleetList = document.querySelector("#fleet-list");
 const eventList = document.querySelector("#event-list");
@@ -54,6 +60,50 @@ function showToast(message) {
   toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+}
+
+function createNodeControls() {
+  for (const node of FLOW_NODES) {
+    const button = document.createElement("button");
+    button.className = "map-node-target";
+    button.type = "button";
+    button.dataset.node = node.id;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      activateNode(node.id);
+    });
+    nodeControls.append(button);
+  }
+  updateNodeControls();
+}
+
+function updateNodeControls() {
+  const activeNodes = FLOW_NODES.filter((node) => node.active).length;
+  document.querySelector("#active-node-count").textContent = `${activeNodes} / ${FLOW_NODES.length}`;
+  for (const node of FLOW_NODES) {
+    const button = nodeControls.querySelector(`[data-node="${node.id}"]`);
+    if (!button) continue;
+    button.style.left = `${((mapX + (node.x + .5) * cellSize) / canvas.clientWidth) * 100}%`;
+    button.style.top = `${((mapY + (node.y + .5) * cellSize) / canvas.clientHeight) * 100}%`;
+    button.disabled = phase !== "player" || gameOver;
+    button.setAttribute("aria-pressed", String(node.active));
+    button.setAttribute("aria-label", `${node.id} solenoid node, ${node.active ? "active" : "inactive"}${node.active ? "." : ". Activate to route 25 energy to the fleet."}`);
+    button.title = node.active ? `${node.id} online` : `Activate ${node.id} — route +25 energy`;
+  }
+}
+
+function activateNode(id) {
+  const node = FLOW_NODES.find((item) => item.id === id);
+  if (!node) return;
+  if (phase !== "player" || gameOver) return showToast("Solenoid nodes can only be activated on your turn.");
+  if (node.active) return showToast(`${node.id} is already online.`);
+
+  node.active = true;
+  node.activatedAt = performance.now();
+  energy += 25;
+  addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed to fleet.");
+  showToast(`${node.id} ONLINE — +25 ENERGY`);
+  updateInterface();
 }
 
 function healthPips(unit) {
@@ -100,6 +150,7 @@ function updateInterface() {
     addEvent("Task force destroyed.", "enemy", "Mission failed.");
     showToast("MISSION FAILED — TASK FORCE LOST");
   }
+  updateNodeControls();
   drawMap();
 }
 
@@ -113,6 +164,7 @@ function resizeCanvas() {
   cellSize = Math.min((rect.width - 28) / COLS, (rect.height - 28) / ROWS);
   mapX = (rect.width - cellSize * COLS) / 2;
   mapY = (rect.height - cellSize * ROWS) / 2;
+  updateNodeControls();
   drawMap();
 }
 
@@ -185,7 +237,7 @@ function drawMap(time = animationTime) {
       }
     }
   }
-  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, time);
+  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, node.active, node.activatedAt, time);
 
   if (selected && mode === "attack" && !selected.attacked) {
     for (const enemy of livingUnits("enemy")) {
@@ -284,23 +336,36 @@ function drawLockGate(px, py, time) {
   ctx.restore();
 }
 
-function drawFlowNode(x, y, time) {
+function drawFlowNode(x, y, active, activatedAt, time) {
   const cx = mapX + (x + .5) * cellSize;
   const cy = mapY + (y + .5) * cellSize;
-  const pulse = .72 + Math.sin(time / 250 + x) * .22;
+  const pulse = active ? .86 + Math.sin(time / 180 + x) * .14 : .65 + Math.sin(time / 250 + x) * .28;
   ctx.save();
   ctx.globalAlpha = pulse;
   ctx.shadowColor = "#6af7ff";
-  ctx.shadowBlur = cellSize * .24;
+  ctx.shadowBlur = active ? cellSize * .4 : cellSize * .28;
   ctx.strokeStyle = "#62e6f3";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, cellSize * .105, 0, Math.PI * 2);
+  ctx.arc(cx, cy, cellSize * (active ? .17 : .13), 0, Math.PI * 2);
   ctx.stroke();
+  if (active) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * (.24 + Math.sin(time / 210 + x) * .025), 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.fillStyle = "#c3fbff";
   ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(1.6, cellSize * .045), 0, Math.PI * 2);
+  ctx.arc(cx, cy, Math.max(1.8, cellSize * (active ? .075 : .055)), 0, Math.PI * 2);
   ctx.fill();
+  if (activatedAt && time >= activatedAt && time - activatedAt < 1000) {
+    const progress = (time - activatedAt) / 1000;
+    ctx.globalAlpha = 1 - progress;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * (.2 + progress * .75), 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -467,6 +532,12 @@ function handleMapClick(event) {
     updateInterface();
     return;
   }
+  const clickedNode = FLOW_NODES.find((node) => {
+    const nodeX = mapX + (node.x + .5) * cellSize;
+    const nodeY = mapY + (node.y + .5) * cellSize;
+    return Math.hypot(event.clientX - rect.left - nodeX, event.clientY - rect.top - nodeY) <= cellSize * .28;
+  });
+  if (clickedNode) return activateNode(clickedNode.id);
   if (!selected) return;
 
   if (mode === "move") {
@@ -601,6 +672,7 @@ reducedMotion.addEventListener("change", () => {
 new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 window.addEventListener("resize", resizeCanvas);
 
+createNodeControls();
 addEvent("Task force deployed.", "", "Awaiting your orders.");
 addEvent("Enemy signatures detected.", "enemy", "Three hostile ships.");
 updateInterface();
