@@ -1,0 +1,471 @@
+const COLS = 12;
+const ROWS = 8;
+const RELAYS = [{ x: 5, y: 2, owner: null }, { x: 7, y: 5, owner: null }];
+const obstacles = new Set(["4,1", "4,5", "5,5", "6,1", "8,3", "9,6", "2,6"]);
+const units = [
+  { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "◇" },
+  { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "△" },
+  { id: "nyx", name: "NYX", className: "SCOUT DESTROYER", side: "player", x: 2, y: 6, hp: 2, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "✧" },
+  { id: "warden", name: "WARDEN", className: "HOSTILE CRUISER", side: "enemy", x: 9, y: 1, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, glyph: "◆" },
+  { id: "drone", name: "DRONE-7", className: "AUTONOMOUS HUNTER", side: "enemy", x: 10, y: 4, hp: 2, maxHp: 2, move: 2, moved: false, attacked: false, guarded: false, glyph: "▽" },
+  { id: "sentinel", name: "SENTINEL", className: "SIEGE DESTROYER", side: "enemy", x: 9, y: 6, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, glyph: "◈" },
+];
+
+const canvas = document.querySelector("#battle-map");
+const ctx = canvas.getContext("2d");
+const selectedShip = document.querySelector("#selected-ship");
+const fleetList = document.querySelector("#fleet-list");
+const eventList = document.querySelector("#event-list");
+const modeLabel = document.querySelector("#mode-label");
+const coordsLabel = document.querySelector("#cursor-coords");
+let selectedId = "aegis";
+let mode = "move";
+let turn = 1;
+let phase = "player";
+let gameOver = false;
+let energy = 120;
+let cellSize = 0;
+let mapX = 0;
+let mapY = 0;
+let toastTimer;
+
+const selectedUnit = () => units.find((unit) => unit.id === selectedId && unit.hp > 0);
+const livingUnits = (side) => units.filter((unit) => unit.side === side && unit.hp > 0);
+const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const shipAt = (x, y) => units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y);
+const relayAt = (x, y) => RELAYS.find((relay) => relay.x === x && relay.y === y);
+
+function addEvent(message, type = "", detail = "") {
+  const item = document.createElement("div");
+  item.className = `event-item ${type}`;
+  const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  item.innerHTML = `<time>${timestamp}</time><span>${message}${detail ? ` <b>${detail}</b>` : ""}</span>`;
+  eventList.prepend(item);
+  while (eventList.children.length > 5) eventList.lastElementChild.remove();
+}
+
+function showToast(message) {
+  const toast = document.querySelector("#map-toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+}
+
+function healthPips(unit) {
+  return `<span class="ship-health">${Array.from({ length: unit.maxHp }, (_, index) => `<i class="${index < unit.hp ? (unit.hp === 1 ? "low" : "full") : ""}"></i>`).join("")}</span>`;
+}
+
+function updateInterface() {
+  const selected = selectedUnit();
+  const players = livingUnits("player");
+  const controlled = RELAYS.filter((relay) => relay.owner === "player").length;
+  const relayDots = document.querySelectorAll("#relay-dots i");
+
+  document.querySelector("#turn-label").textContent = phase === "player" ? "YOUR TURN" : gameOver ? "MISSION COMPLETE" : "HOSTILE TURN";
+  document.querySelector("#turn-number").textContent = String(turn).padStart(2, "0");
+  document.querySelector("#fleet-count").textContent = `${String(players.length).padStart(2, "0")} ACTIVE`;
+  document.querySelector("#relay-count").textContent = `${controlled} / ${RELAYS.length}`;
+  document.querySelector("#hull-value").innerHTML = `${String(players.reduce((sum, unit) => sum + unit.hp, 0)).padStart(2, "0")} <small>/ ${players.reduce((sum, unit) => sum + unit.maxHp, 0)}</small>`;
+  document.querySelector("#energy-value").textContent = energy;
+  document.querySelector("#relay-dots").setAttribute("aria-label", `${controlled} of 2 relays controlled`);
+  relayDots.forEach((dot, index) => dot.classList.toggle("owned", RELAYS[index].owner === "player"));
+  document.querySelectorAll(".command-button").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
+  modeLabel.textContent = mode === "move" ? "MOVE MODE" : mode === "attack" ? "ATTACK MODE" : "GUARD MODE";
+
+  fleetList.innerHTML = units.filter((unit) => unit.side === "player").map((unit) => `
+    <button class="fleet-card ${unit.id === selectedId ? "selected" : ""} ${unit.hp === 0 ? "destroyed" : ""}" type="button" data-unit="${unit.id}" ${unit.hp === 0 ? "disabled" : ""} aria-label="${unit.name}, ${unit.hp} hull">
+      <span class="ship-avatar">${unit.glyph}</span><span class="ship-info"><strong>${unit.name}</strong><small>${unit.className}</small>${healthPips(unit)}</span>
+    </button>`).join("");
+
+  if (selected) {
+    selectedShip.innerHTML = `
+      <div class="selected-top"><span class="selected-emblem">${selected.glyph}</span><span class="selected-name"><strong>${selected.name}</strong><small>${selected.className}</small></span></div>
+      <div class="telemetry-grid"><div class="telemetry-item">HULL ${healthPips(selected)}</div><div class="telemetry-item">MOVE <b>${selected.moved ? "0" : selected.move}</b></div><div class="telemetry-item">WEAPONS <b>${selected.attacked ? "SPENT" : "READY"}</b></div><div class="telemetry-item">STATUS <b>${selected.guarded ? "GUARD" : "ONLINE"}</b></div></div>`;
+  } else {
+    selectedShip.innerHTML = `<div class="selected-top"><span class="selected-emblem">◌</span><span class="selected-name"><strong>NO SHIPS</strong><small>TASK FORCE LOST</small></span></div>`;
+  }
+
+  if (!gameOver && controlled === RELAYS.length) {
+    gameOver = true;
+    showToast("MISSION COMPLETE — BOTH RELAYS SECURED");
+    addEvent("All signal relays secured.", "", "Mission complete.");
+  }
+  if (!gameOver && players.length === 0) {
+    gameOver = true;
+    addEvent("Task force destroyed.", "enemy", "Mission failed.");
+    showToast("MISSION FAILED — TASK FORCE LOST");
+  }
+  drawMap();
+}
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * ratio);
+  canvas.height = Math.round(rect.height * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  cellSize = Math.min((rect.width - 28) / COLS, (rect.height - 28) / ROWS);
+  mapX = (rect.width - cellSize * COLS) / 2;
+  mapY = (rect.height - cellSize * ROWS) / 2;
+  drawMap();
+}
+
+function drawMap() {
+  if (!cellSize) return;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#090d16";
+  ctx.fillRect(0, 0, width, height);
+
+  for (let i = 0; i < 105; i++) {
+    const x = ((i * 97 + 31) % Math.max(1, Math.floor(width)));
+    const y = ((i * 61 + 19) % Math.max(1, Math.floor(height)));
+    ctx.fillStyle = i % 7 === 0 ? "#9de8ed70" : "#7786a236";
+    ctx.fillRect(x, y, i % 7 === 0 ? 1.5 : 1, i % 7 === 0 ? 1.5 : 1);
+  }
+
+  const selected = selectedUnit();
+  const reachable = selected && !selected.moved && mode === "move" && phase === "player" ? getReachable(selected) : new Set();
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const px = mapX + x * cellSize;
+      const py = mapY + y * cellSize;
+      const key = `${x},${y}`;
+      const isObstacle = obstacles.has(key);
+      ctx.fillStyle = (x + y) % 2 === 0 ? "#111824" : "#101621";
+      ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+      if (isObstacle) drawAsteroid(px, py);
+      if (reachable.has(key)) {
+        ctx.fillStyle = "rgba(76, 201, 191, .11)";
+        ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+        ctx.strokeStyle = "rgba(102, 225, 223, .6)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 3, py + 3, cellSize - 6, cellSize - 6);
+        ctx.fillStyle = "#8ce5df";
+        ctx.beginPath();
+        ctx.arc(px + cellSize / 2, py + cellSize / 2, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const relay = relayAt(x, y);
+      if (relay) drawRelay(px, py, relay.owner);
+      if (x === 0 || y === 0) {
+        ctx.fillStyle = "#667287";
+        ctx.font = `8px "DM Mono", monospace`;
+        if (x === 0) ctx.fillText(String.fromCharCode(65 + y), px + 4, py + 11);
+        if (y === 0) ctx.fillText(String(x + 1).padStart(2, "0"), px + 4, py + cellSize - 4);
+      }
+    }
+  }
+
+  if (selected && mode === "attack" && !selected.attacked) {
+    for (const enemy of livingUnits("enemy")) {
+      if (distance(selected, enemy) <= 2) {
+        ctx.strokeStyle = "rgba(248, 107, 124, .72)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(mapX + (enemy.x + .5) * cellSize, mapY + (enemy.y + .5) * cellSize, cellSize * .43, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+
+  for (const unit of units) if (unit.hp > 0) drawUnit(unit, unit.id === selectedId);
+  drawFrame(width, height);
+}
+
+function drawAsteroid(px, py) {
+  const cx = px + cellSize * .51;
+  const cy = py + cellSize * .52;
+  const r = cellSize * .27;
+  ctx.fillStyle = "#252b36";
+  ctx.strokeStyle = "#3a4351";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * .7, cy - r * .2);
+  ctx.lineTo(cx - r * .2, cy - r);
+  ctx.lineTo(cx + r * .7, cy - r * .65);
+  ctx.lineTo(cx + r, cy + r * .15);
+  ctx.lineTo(cx + r * .35, cy + r * .8);
+  ctx.lineTo(cx - r * .62, cy + r * .65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#616b7a";
+  ctx.fillRect(cx - r * .25, cy - r * .15, 2, 2);
+}
+
+function drawRelay(px, py, owner) {
+  const cx = px + cellSize / 2;
+  const cy = py + cellSize / 2;
+  const color = owner === "player" ? "#66e1df" : owner === "enemy" ? "#fa6777" : "#cdb56b";
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = .86;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, cellSize * .3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - cellSize * .16);
+  ctx.lineTo(cx + cellSize * .14, cy);
+  ctx.lineTo(cx, cy + cellSize * .16);
+  ctx.lineTo(cx - cellSize * .14, cy);
+  ctx.closePath();
+  ctx.fillStyle = `${color}32`;
+  ctx.fill();
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawUnit(unit, isSelected) {
+  const cx = mapX + (unit.x + .5) * cellSize;
+  const cy = mapY + (unit.y + .5) * cellSize;
+  const radius = cellSize * .23;
+  const color = unit.side === "player" ? "#61c9fa" : "#f37686";
+  ctx.save();
+  if (isSelected) {
+    ctx.strokeStyle = "#66e1df";
+    ctx.globalAlpha = .55 + Math.sin(Date.now() / 240) * .2;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * .41, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.shadowColor = color;
+  ctx.shadowBlur = isSelected ? 15 : 8;
+  ctx.fillStyle = unit.side === "player" ? "#142a39" : "#341e2a";
+  ctx.strokeStyle = color;
+  ctx.lineWidth = isSelected ? 1.6 : 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx + radius * .8, cy - radius * .12);
+  ctx.lineTo(cx + radius * .58, cy + radius * .58);
+  ctx.lineTo(cx, cy + radius);
+  ctx.lineTo(cx - radius * .58, cy + radius * .58);
+  ctx.lineTo(cx - radius * .8, cy - radius * .12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = color;
+  ctx.font = `bold ${Math.max(10, cellSize * .25)}px "Barlow Condensed", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(unit.glyph, cx, cy);
+  const pipWidth = Math.min(4, cellSize * .055);
+  const gap = 2;
+  const barWidth = unit.maxHp * pipWidth + (unit.maxHp - 1) * gap;
+  for (let i = 0; i < unit.maxHp; i++) {
+    ctx.fillStyle = i < unit.hp ? (unit.side === "player" ? "#76d8ce" : "#f18b91") : "#393d49";
+    ctx.fillRect(cx - barWidth / 2 + i * (pipWidth + gap), cy + radius + 4, pipWidth, 2);
+  }
+  if (isSelected) {
+    ctx.fillStyle = "#c3ece8";
+    ctx.font = `8px "DM Mono", monospace`;
+    ctx.fillText(unit.name, cx, cy + radius + 16);
+  }
+  ctx.restore();
+}
+
+function drawFrame(width, height) {
+  const corner = 9;
+  ctx.strokeStyle = "#5a768274";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, corner); ctx.lineTo(0, 0); ctx.lineTo(corner, 0);
+  ctx.moveTo(width - corner, 0); ctx.lineTo(width, 0); ctx.lineTo(width, corner);
+  ctx.moveTo(0, height - corner); ctx.lineTo(0, height); ctx.lineTo(corner, height);
+  ctx.moveTo(width - corner, height); ctx.lineTo(width, height); ctx.lineTo(width, height - corner);
+  ctx.stroke();
+}
+
+function getReachable(unit) {
+  const found = new Set();
+  const queue = [{ x: unit.x, y: unit.y, steps: 0 }];
+  const visited = new Set([`${unit.x},${unit.y}`]);
+  while (queue.length) {
+    const current = queue.shift();
+    if (current.steps > 0) found.add(`${current.x},${current.y}`);
+    if (current.steps === unit.move) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = current.x + dx;
+      const y = current.y + dy;
+      const key = `${x},${y}`;
+      if (x < 0 || x >= COLS || y < 0 || y >= ROWS || visited.has(key) || obstacles.has(key) || shipAt(x, y)) continue;
+      visited.add(key);
+      queue.push({ x, y, steps: current.steps + 1 });
+    }
+  }
+  return found;
+}
+
+function setMode(nextMode) {
+  if (phase !== "player" || gameOver) return;
+  mode = nextMode;
+  drawMap();
+  document.querySelectorAll(".command-button").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
+  modeLabel.textContent = mode === "move" ? "MOVE MODE" : mode === "attack" ? "ATTACK MODE" : "GUARD MODE";
+}
+
+function captureRelays() {
+  for (const relay of RELAYS) {
+    const occupant = shipAt(relay.x, relay.y);
+    if (occupant && relay.owner !== occupant.side) {
+      relay.owner = occupant.side;
+      if (relay.owner === "player") addEvent("Signal relay secured.", "", "Friendly control established.");
+      if (relay.owner === "enemy") addEvent("Signal relay lost.", "enemy", "Hostile control established.");
+    }
+  }
+}
+
+function handleMapClick(event) {
+  if (phase !== "player" || gameOver) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left - mapX) / cellSize);
+  const y = Math.floor((event.clientY - rect.top - mapY) / cellSize);
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
+  const occupant = shipAt(x, y);
+  const selected = selectedUnit();
+
+  if (occupant?.side === "player") {
+    selectedId = occupant.id;
+    updateInterface();
+    return;
+  }
+  if (!selected) return;
+
+  if (mode === "move") {
+    if (selected.moved) return showToast(`${selected.name} has already moved.`);
+    if (!getReachable(selected).has(`${x},${y}`)) return showToast("Destination out of range or obstructed.");
+    selected.x = x;
+    selected.y = y;
+    selected.moved = true;
+    energy = Math.max(0, energy - 5);
+    captureRelays();
+    addEvent(`${selected.name} repositioned.`, "", `Grid ${String.fromCharCode(65 + y)}-${String(x + 1).padStart(2, "0")}.`);
+    mode = "attack";
+    updateInterface();
+    return;
+  }
+  if (mode === "attack") {
+    if (occupant?.side === "enemy") return attack(selected, occupant);
+    return showToast("Select a hostile ship in weapons range.");
+  }
+  if (mode === "guard") {
+    if (selected.guarded) return showToast(`${selected.name} is already guarding.`);
+    selected.guarded = true;
+    selected.moved = true;
+    selected.attacked = true;
+    addEvent(`${selected.name} taking defensive stance.`, "", "Hull protected.");
+    showToast(`${selected.name} is guarding.`);
+    updateInterface();
+  }
+}
+
+function attack(attacker, target) {
+  if (attacker.attacked) return showToast(`${attacker.name} weapons are spent.`);
+  if (distance(attacker, target) > 2) return showToast("Target is outside weapons range.");
+  target.hp = Math.max(0, target.hp - 1);
+  attacker.attacked = true;
+  energy = Math.max(0, energy - 10);
+  addEvent(`${attacker.name} hit ${target.name}.`, target.hp === 0 ? "" : "enemy", target.hp === 0 ? "Hostile neutralized." : `${target.hp} hull remaining.`);
+  if (target.hp === 0) {
+    showToast(`${target.name} neutralized.`);
+    if (selectedId === target.id) selectedId = livingUnits("player")[0]?.id ?? null;
+  } else {
+    showToast(`${target.name} hit — ${target.hp} hull remaining.`);
+  }
+  updateInterface();
+}
+
+function enemyTurn() {
+  if (phase !== "player" || gameOver) return;
+  phase = "enemy";
+  updateInterface();
+  showToast("Hostile fleet movement detected.");
+  setTimeout(() => {
+    for (const enemy of livingUnits("enemy")) {
+      const targets = livingUnits("player").sort((a, b) => distance(enemy, a) - distance(enemy, b));
+      if (!targets.length) break;
+      const target = targets[0];
+      if (distance(enemy, target) <= 2) {
+        target.hp = Math.max(0, target.hp - 1);
+        enemy.attacked = true;
+        addEvent(`${enemy.name} fired on ${target.name}.`, "enemy", target.hp === 0 ? "Ship lost." : `${target.hp} hull remaining.`);
+        if (target.hp === 0 && selectedId === target.id) selectedId = livingUnits("player").find((unit) => unit.id !== target.id)?.id ?? null;
+        continue;
+      }
+      const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        .map(([dx, dy]) => ({ x: enemy.x + dx, y: enemy.y + dy }))
+        .filter((point) => point.x >= 0 && point.x < COLS && point.y >= 0 && point.y < ROWS && !obstacles.has(`${point.x},${point.y}`) && !shipAt(point.x, point.y))
+        .sort((a, b) => distance(a, target) - distance(b, target));
+      if (steps.length && distance(steps[0], target) < distance(enemy, target)) {
+        enemy.x = steps[0].x;
+        enemy.y = steps[0].y;
+        addEvent(`${enemy.name} advancing.`, "enemy", "Hostile movement detected.");
+      }
+    }
+    captureRelays();
+    turn += 1;
+    phase = "player";
+    for (const unit of units) {
+      unit.moved = false;
+      unit.attacked = false;
+      unit.guarded = false;
+    }
+    mode = "move";
+    addEvent("Command channel restored.", "", `Turn ${String(turn).padStart(2, "0")} — your orders.`);
+    updateInterface();
+  }, 450);
+}
+
+canvas.addEventListener("click", handleMapClick);
+canvas.addEventListener("mousemove", (event) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left - mapX) / cellSize);
+  const y = Math.floor((event.clientY - rect.top - mapY) / cellSize);
+  coordsLabel.textContent = x >= 0 && x < COLS && y >= 0 && y < ROWS ? `GRID ${String.fromCharCode(65 + y)}-${String(x + 1).padStart(2, "0")}` : "GRID —";
+});
+fleetList.addEventListener("click", (event) => {
+  const card = event.target.closest("[data-unit]");
+  if (!card || phase !== "player") return;
+  selectedId = card.dataset.unit;
+  updateInterface();
+});
+document.querySelectorAll(".command-button").forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
+document.querySelector("#end-turn").addEventListener("click", enemyTurn);
+document.querySelector("#center-map").addEventListener("click", () => {
+  canvas.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  showToast("Tactical grid centered.");
+});
+document.querySelector("#sound-toggle").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  const muted = button.classList.toggle("is-muted");
+  button.setAttribute("aria-label", muted ? "Enable sound" : "Toggle sound");
+  showToast(muted ? "Audio muted." : "Audio interface ready.");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.target.matches("input, textarea, button, a")) {
+    if (event.key === "Enter" && event.target.id === "end-turn") enemyTurn();
+    return;
+  }
+  if (event.key.toLowerCase() === "m") setMode("move");
+  if (event.key.toLowerCase() === "a") setMode("attack");
+  if (event.key.toLowerCase() === "g") setMode("guard");
+  if (event.key === "Enter") enemyTurn();
+});
+new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+window.addEventListener("resize", resizeCanvas);
+
+addEvent("Task force deployed.", "", "Awaiting your orders.");
+addEvent("Enemy signatures detected.", "enemy", "Three hostile ships.");
+updateInterface();

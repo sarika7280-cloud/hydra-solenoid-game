@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080a12">
+    <meta name="description" content="Command a fleet of warships in a fast-paced, futuristic tactical strategy game.">
+    <title>Hydra Solenoid — Tactical Command</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="command-center">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Hydra Solenoid home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none"><path d="M20 3 35 11.5v17L20 37 5 28.5v-17L20 3Z" stroke="currentColor" stroke-width="1.5"/><path d="m20 10 8.5 5v10L20 30l-8.5-5V15L20 10Z" stroke="currentColor" stroke-width="1.5"/><path d="M20 3v7m15 1.5-6.5 3.8M35 28.5l-6.5-3.8M20 37v-7M5 28.5l6.5-3.8M5 11.5l6.5 3.8" stroke="currentColor" stroke-width="1.2"/></svg>
+          </span>
+          <span class="brand-copy"><span class="brand-name">HYDRA <b>SOLENOID</b></span><span class="brand-subtitle">FLEET COMMAND // 07</span></span>
+        </a>
+
+        <div class="mission-heading"><span class="eyebrow">OPERATION 042</span><h1>THE LAST SIGNAL</h1></div>
+
+        <div class="topbar-right">
+          <div class="turn-badge"><span class="live-dot"></span><span id="turn-label">YOUR TURN</span><span class="turn-number" id="turn-number">01</span></div>
+          <button class="icon-button" id="sound-toggle" type="button" aria-label="Toggle sound" title="Toggle sound">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="mission-strip" aria-label="Mission briefing">
+        <div class="mission-name"><span class="mission-icon" aria-hidden="true">◈</span><span><span class="eyebrow">ACTIVE MISSION</span><strong>Ghosts in the machine</strong></span></div>
+        <p>Claim both signal relays. <span>Leave no ship behind.</span></p>
+        <div class="mission-progress"><span class="progress-label">RELAY CONTROL</span><div class="relay-dots" id="relay-dots"><i></i><i></i></div><span class="progress-value" id="relay-count">0 / 2</span></div>
+      </section>
+
+      <div class="game-layout">
+        <aside class="side-panel fleet-panel">
+          <div class="panel-heading"><span class="eyebrow">TASK FORCE 01</span><span class="heading-count" id="fleet-count">03 ACTIVE</span></div>
+          <div class="fleet-list" id="fleet-list" aria-label="Your fleet"></div>
+          <div class="intel-card"><div class="intel-heading"><span class="intel-pulse"></span> FIELD INTEL</div><p>Unidentified hostiles are guarding the relay network. Expect resistance.</p><div class="intel-meta"><span>SECTOR</span><b>V-09 / OUTER RIM</b></div><div class="intel-meta"><span>THREAT</span><b class="threat-level">ELEVATED</b></div></div>
+          <div class="panel-footer"><span class="status-led"></span> UPLINK STABLE <span class="footer-coords">39° 12' N</span></div>
+        </aside>
+
+        <section class="battlefield" aria-label="Tactical battlefield">
+          <div class="map-topline"><span><span class="map-live-dot"></span> LIVE TACTICAL FEED</span><span>V-09 <span class="map-divider">/</span> GRID 12 × 08</span><button class="map-expand" id="center-map" type="button" title="Center map" aria-label="Center map">⌖</button></div>
+          <div class="canvas-wrap"><canvas id="battle-map" aria-label="Battle map. Select a ship, then click highlighted tiles to move."></canvas><div class="map-toast" id="map-toast" role="status" aria-live="polite"></div></div>
+          <div class="map-bottomline"><span>◈ <span id="mode-label">MOVE MODE</span></span><span><span class="legend-dot friendly"></span> ALLIED <span class="legend-dot hostile"></span> HOSTILE <span class="legend-dot relay"></span> RELAY</span><span id="cursor-coords">GRID —</span></div>
+        </section>
+
+        <aside class="side-panel command-panel">
+          <div class="panel-heading"><span class="eyebrow">SHIP TELEMETRY</span><span class="signal-bars" aria-label="Signal strong"><i></i><i></i><i></i><i></i></span></div>
+          <div class="selected-ship" id="selected-ship"></div>
+          <div class="command-section"><div class="section-label">ISSUE ORDERS</div><div class="command-buttons">
+            <button class="command-button active" type="button" data-mode="move"><span class="command-icon move-icon">↗</span><span><b>Move</b><small>Reposition ship</small></span><kbd>M</kbd></button>
+            <button class="command-button" type="button" data-mode="attack"><span class="command-icon attack-icon">⌁</span><span><b>Attack</b><small>Engage hostile</small></span><kbd>A</kbd></button>
+            <button class="command-button" type="button" data-mode="guard"><span class="command-icon guard-icon">⬡</span><span><b>Guard</b><small>Hold position</small></span><kbd>G</kbd></button>
+          </div></div>
+          <div class="event-section"><div class="section-label">COMMS LOG <span class="comms-live">LIVE</span></div><div class="event-list" id="event-list" aria-live="polite"></div></div>
+          <div class="panel-footer command-footer"><span class="status-led"></span> ENCRYPTED CHANNEL</div>
+        </aside>
+      </div>
+
+      <footer class="bottom-bar">
+        <div class="resource"><span class="resource-icon energy-icon">ϟ</span><span class="resource-copy"><b id="energy-value">120</b><small>ENERGY</small></span></div>
+        <span class="bottom-divider"></span>
+        <div class="resource"><span class="resource-icon hull-icon">⬡</span><span class="resource-copy"><b id="hull-value">08 <small>/ 09</small></b><small>FLEET HULL</small></span></div>
+        <div class="bottom-hint"><span>TIP</span> Reposition each ship once per turn.</div>
+        <button class="end-turn-button" id="end-turn" type="button"><span>END TURN</span><span class="turn-arrow">→</span><kbd>↵</kbd></button>
+      </footer>
+    </main>
+    <script src="src/main.js" defer></script>
+  </body>
+</html>
