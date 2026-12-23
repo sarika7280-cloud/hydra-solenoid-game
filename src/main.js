@@ -380,6 +380,10 @@ function updateScoreDisplay() {
     ? `EARNED +${config.completionReward.toLocaleString()}`
     : `CLEAR +${config.completionReward.toLocaleString()}`;
   reward.classList.toggle("reward-earned", completionRewardEarned);
+  const hudScore = document.querySelector("#hud-score");
+  const hudCombo = document.querySelector("#hud-combo");
+  if (hudScore) hudScore.textContent = missionScore.toLocaleString();
+  if (hudCombo) hudCombo.textContent = `×${combo}`;
 }
 
 function getObjectiveRemainingMs() {
@@ -402,6 +406,18 @@ function renderObjectiveTimer() {
   const display = document.querySelector(".objective-timer");
   display.classList.toggle("timer-warning", remaining <= 60_000);
   display.classList.toggle("timer-critical", remaining <= 15_000);
+  const hudTimer = document.querySelector("#hud-timer");
+  const hudTimerBar = document.querySelector("#hud-timer-bar");
+  const hudTimerCard = document.querySelector("#hud-timer-card");
+  if (hudTimer) hudTimer.textContent = formatClock(remaining);
+  if (hudTimerBar) {
+    const pct = Math.max(0, Math.min(100, (remaining / LEVEL_CONFIGS[currentLevelId].objectiveTimeMs) * 100));
+    hudTimerBar.style.width = `${pct}%`;
+  }
+  if (hudTimerCard) {
+    hudTimerCard.classList.toggle("timer-warning", remaining <= 60_000);
+    hudTimerCard.classList.toggle("timer-critical", remaining <= 15_000);
+  }
   return remaining;
 }
 
@@ -1120,6 +1136,58 @@ function healthPips(unit) {
   return `<span class="ship-health">${Array.from({ length: unit.maxHp }, (_, index) => `<i class="${index < unit.hp ? (unit.hp === 1 ? "low" : "full") : ""}"></i>`).join("")}</span>`;
 }
 
+function updateHudTelemetry() {
+  const pulseStatusEl = document.querySelector("#hud-pulse-status");
+  const pulsePipsEl = document.querySelector("#hud-pulse-pips");
+  if (pulseStatusEl && pulsePipsEl) {
+    const readyCount = FLOW_NODES.filter((n) => n.cooldownTurns === 0 && n.empDisabledTurns === 0 && !nodeIsSilted(n)).length;
+    const minCooldown = FLOW_NODES.filter((n) => n.cooldownTurns > 0).reduce((min, n) => Math.min(min, n.cooldownTurns), Infinity);
+    pulseStatusEl.textContent = readyCount > 0
+      ? `${readyCount} / ${FLOW_NODES.length} READY`
+      : Number.isFinite(minCooldown) ? `COOLING ${minCooldown}T` : "BLOCKED";
+    pulsePipsEl.innerHTML = FLOW_NODES.map((n) => {
+      const cls = n.empDisabledTurns > 0 ? "emp" : nodeIsSilted(n) ? "silt" : n.cooldownTurns > 0 ? "cooling" : "ready";
+      return `<i class="hud-pip ${cls}" title="${n.id}: ${cls.toUpperCase()}"></i>`;
+    }).join("");
+  }
+
+  const progressValueEl = document.querySelector("#hud-progress-value");
+  const progressDetailEl = document.querySelector("#hud-progress-detail");
+  const progressBarEl = document.querySelector("#hud-progress-bar");
+  if (progressValueEl && progressDetailEl && progressBarEl) {
+    const openLocks = LOCK_GATES.filter((g) => g.unlocked).length;
+    const ownedRelays = RELAYS.filter((r) => r.owner === "player").length;
+    const total = LOCK_GATES.length + RELAYS.length;
+    const pct = total ? Math.round(((openLocks + ownedRelays) / total) * 100) : 0;
+    progressValueEl.textContent = `${pct}%`;
+    progressDetailEl.textContent = `${openLocks}/${LOCK_GATES.length} LOCKS · ${ownedRelays}/${RELAYS.length} RELAYS`;
+    progressBarEl.style.width = `${pct}%`;
+  }
+
+  const empChip = document.querySelector("#hud-emp-chip");
+  if (empChip) {
+    const empOffline = FLOW_NODES.filter((n) => n.empDisabledTurns > 0).length;
+    const hasEmp = Boolean(LEVEL_CONFIGS[currentLevelId].empInterval);
+    empChip.className = `hazard-chip ${!hasEmp ? "is-off" : empOffline > 0 ? "is-danger" : empWarningActive ? "is-warn" : "is-safe"}`;
+    empChip.innerHTML = `EMP <b>${!hasEmp ? "OFF" : empOffline > 0 ? `${empOffline} JAM` : empWarningActive ? "WARN" : "CLEAR"}</b>`;
+  }
+
+  const surgeChip = document.querySelector("#hud-surge-chip");
+  if (surgeChip) {
+    const hasSurge = SURGE_GATES.length > 0;
+    const activeSurge = SURGE_GATES.some((g) => g.active);
+    surgeChip.className = `hazard-chip ${!hasSurge ? "is-off" : activeSurge ? "is-danger" : "is-warn"}`;
+    surgeChip.innerHTML = `SURGE <b>${!hasSurge ? "OFF" : activeSurge ? "ACTIVE" : "PRIMED"}</b>`;
+  }
+
+  const siltChip = document.querySelector("#hud-silt-chip");
+  if (siltChip) {
+    const siltedCount = FLOW_NODES.filter((n) => nodeIsSilted(n)).length;
+    siltChip.className = `hazard-chip ${siltedCount > 0 ? "is-warn" : "is-safe"}`;
+    siltChip.innerHTML = `SILT <b>${siltedCount > 0 ? `${siltedCount} BLK` : "0"}</b>`;
+  }
+}
+
 function updateInterface() {
   checkObjectiveTimeout();
   const selected = selectedUnit();
@@ -1165,6 +1233,7 @@ function updateInterface() {
   document.querySelector("#energy-value").textContent = energy;
   document.querySelector("#relay-dots").setAttribute("aria-label", `${controlled} of ${RELAYS.length} relays controlled`);
   relayDots.forEach((dot, index) => dot.classList.toggle("owned", RELAYS[index].owner === "player"));
+  updateHudTelemetry();
   document.querySelectorAll(".command-button").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
   modeLabel.textContent = mode === "move" ? "MOVE MODE" : mode === "attack" ? "ATTACK MODE" : "GUARD MODE";
   document.querySelector("#end-turn").disabled = gameOver || phase !== "player";

@@ -120,6 +120,36 @@
         </div>
       </section>
 
+      <section class="hud-telemetry" aria-label="Live mission telemetry">
+        <div class="hud-card hud-card--score">
+          <span class="hud-label">SCORE</span>
+          <div class="hud-value-row"><strong id="hud-score">0</strong><span class="hud-badge" id="hud-combo">×0</span></div>
+        </div>
+        <div class="hud-card hud-card--timer" id="hud-timer-card">
+          <span class="hud-label">MISSION TIMER</span>
+          <div class="hud-value-row"><strong id="hud-timer">15:00</strong></div>
+          <div class="hud-bar" aria-hidden="true"><i id="hud-timer-bar" style="width:100%"></i></div>
+        </div>
+        <div class="hud-card hud-card--pulse">
+          <span class="hud-label">PULSE COOLDOWN</span>
+          <div class="hud-value-row"><strong id="hud-pulse-status">READY</strong></div>
+          <div class="hud-pips" id="hud-pulse-pips" aria-label="Solenoid pulse status"></div>
+        </div>
+        <div class="hud-card hud-card--progress">
+          <span class="hud-label">LEVEL PROGRESS</span>
+          <div class="hud-value-row"><strong id="hud-progress-value">0%</strong><span class="hud-sub" id="hud-progress-detail">0 LOCKS · 0 RELAYS</span></div>
+          <div class="hud-bar" aria-hidden="true"><i id="hud-progress-bar" style="width:0%"></i></div>
+        </div>
+        <div class="hud-card hud-card--hazards">
+          <span class="hud-label">HAZARDS</span>
+          <div class="hud-hazards">
+            <span class="hazard-chip is-safe" id="hud-emp-chip">EMP <b>CLEAR</b></span>
+            <span class="hazard-chip is-off" id="hud-surge-chip">SURGE <b>OFF</b></span>
+            <span class="hazard-chip is-safe" id="hud-silt-chip">SILT <b>0</b></span>
+          </div>
+        </div>
+      </section>
+
       <div class="game-layout">
         <aside class="side-panel fleet-panel">
           <div class="panel-heading"><span class="eyebrow">TASK FORCE 01</span><span class="heading-count" id="fleet-count">03 ACTIVE</span></div>
