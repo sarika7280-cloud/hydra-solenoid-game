@@ -258,8 +258,94 @@ let missionTransitionTimer;
 let enemyTurnTimer;
 let hasStartedGame = false;
 let animationTime = 0;
+let soundMuted = false;
+let audioContext = null;
+let glowEffectTimer = null;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const rhythmOrigin = performance.now();
+
+function getAudioContext() {
+  if (soundMuted) return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!audioContext) audioContext = new AudioCtx();
+  if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+  return audioContext;
+}
+
+function playTone(ctx, { type = "sine", freq, endFreq = freq, start = 0, duration = 0.2, gain = 0.12 }) {
+  const t0 = ctx.currentTime + start;
+  const t1 = t0 + duration;
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t1);
+  env.gain.setValueAtTime(0.0001, t0);
+  env.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.02, duration * 0.2));
+  env.gain.exponentialRampToValueAtTime(0.0001, t1);
+  osc.connect(env);
+  env.connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t1 + 0.02);
+}
+
+function playNoiseBurst(ctx, { duration = 0.28, gain = 0.1, freq = 600 }) {
+  const sampleCount = Math.floor(ctx.sampleRate * duration);
+  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(freq, ctx.currentTime);
+  filter.Q.setValueAtTime(1.5, ctx.currentTime);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(gain, ctx.currentTime);
+  env.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+  source.connect(filter);
+  filter.connect(env);
+  env.connect(ctx.destination);
+  source.start();
+}
+
+function playSfx(kind) {
+  const audioCtx = getAudioContext();
+  if (!audioCtx) return;
+  if (kind === "pulse") {
+    playTone(audioCtx, { type: "triangle", freq: 260, endFreq: 720, duration: 0.22, gain: 0.13 });
+    playTone(audioCtx, { type: "sine", freq: 520, endFreq: 1040, start: 0.03, duration: 0.24, gain: 0.08 });
+  } else if (kind === "emp") {
+    playTone(audioCtx, { type: "sawtooth", freq: 420, endFreq: 55, duration: 0.42, gain: 0.1 });
+    playTone(audioCtx, { type: "square", freq: 180, endFreq: 38, start: 0.05, duration: 0.36, gain: 0.06 });
+    playNoiseBurst(audioCtx, { duration: 0.35, gain: 0.12, freq: 900 });
+  } else if (kind === "unlock") {
+    playTone(audioCtx, { type: "triangle", freq: 523.25, duration: 0.16, gain: 0.11 });
+    playTone(audioCtx, { type: "triangle", freq: 659.25, start: 0.09, duration: 0.18, gain: 0.11 });
+    playTone(audioCtx, { type: "sine", freq: 783.99, start: 0.18, duration: 0.32, gain: 0.12 });
+  } else if (kind === "win") {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      playTone(audioCtx, { type: "triangle", freq, start: i * 0.11, duration: i === 3 ? 0.55 : 0.22, gain: 0.12 });
+    });
+  } else if (kind === "lose") {
+    [329.63, 277.18, 220].forEach((freq, i) => {
+      playTone(audioCtx, { type: "sawtooth", freq, endFreq: freq * 0.96, start: i * 0.16, duration: i === 2 ? 0.5 : 0.26, gain: 0.08 });
+    });
+  }
+}
+
+function triggerGlowEffect(kind) {
+  const wrap = document.querySelector(".canvas-wrap");
+  if (!wrap || reducedMotion.matches) return;
+  const classes = ["fx-pulse", "fx-emp", "fx-unlock", "fx-win", "fx-lose"];
+  wrap.classList.remove(...classes);
+  void wrap.offsetWidth;
+  wrap.classList.add(`fx-${kind}`);
+  clearTimeout(glowEffectTimer);
+  const duration = kind === "win" || kind === "lose" ? 1100 : kind === "emp" ? 750 : 580;
+  glowEffectTimer = setTimeout(() => wrap.classList.remove(`fx-${kind}`), duration);
+}
 
 const selectedUnit = () => units.find((unit) => unit.id === selectedId && unit.hp > 0);
 const livingUnits = (side) => units.filter((unit) => unit.side === side && unit.hp > 0);
@@ -348,6 +434,8 @@ function checkObjectiveTimeout() {
   missionEndedAt = performance.now();
   addEvent("Objective timer expired.", "enemy", "The fleet ran out of time to secure both relays.");
   showToast("MISSION FAILED — OBJECTIVE TIME EXPIRED");
+  playSfx("lose");
+  triggerGlowEffect("lose");
   return true;
 }
 
@@ -837,6 +925,8 @@ function activateNode(id) {
   if (pulseReady) {
     node.pulseAt = now;
     node.cooldownTurns = 2;
+    playSfx("pulse");
+    triggerGlowEffect("pulse");
     for (const enemy of livingUnits("enemy")) {
       if (distance(node, enemy) <= 2) {
         enemy.stunned = true;
@@ -997,6 +1087,8 @@ function completePinStep(gate, nodeLabel, timing, now, synchronized = false) {
     gate.unlocked = true;
     gate.unlockedAt = now;
     obstacles.delete(`${gate.x},${gate.y}`);
+    playSfx("unlock");
+    triggerGlowEffect("unlock");
     addEvent(`${gate.id} pin lock released.`, "", `${timing.rating}${synchronized ? " synchronized" : ""} combo ×${combo}. +${scoreAward} score. Aqueduct passage unlocked.`);
     showToast(synchronized ? `${gate.id} SYNCHRONIZED — +${scoreAward} SCORE!` : `${gate.id} UNLOCKED — +${scoreAward} SCORE!`);
     const nextGate = LOCK_GATES.find((item) => !item.unlocked && !item.optional);
@@ -1045,6 +1137,8 @@ function updateInterface() {
     missionScore += reward;
     showToast(`MISSION COMPLETE — +${reward.toLocaleString()} SCORE BONUS`);
     addEvent("All signal relays secured.", "", `Mission complete. +${reward.toLocaleString()} completion reward.`);
+    playSfx("win");
+    triggerGlowEffect("win");
   }
   if (!gameOver && players.length === 0) {
     gameOver = true;
@@ -1053,6 +1147,8 @@ function updateInterface() {
     missionEndedAt = performance.now();
     addEvent("Task force destroyed.", "enemy", "Mission failed.");
     showToast("MISSION FAILED — TASK FORCE LOST");
+    playSfx("lose");
+    triggerGlowEffect("lose");
   }
   updateScoreDisplay();
 
@@ -1930,6 +2026,8 @@ function warnForEmp() {
 
 function dischargeEmp() {
   empWarningActive = false;
+  playSfx("emp");
+  triggerGlowEffect("emp");
   const target = FLOW_NODES.find((node) => node.id === lastActivatedNodeId);
   if (!target) {
     addEvent("EMP discharged.", "enemy", "No solenoid signal detected; no node disabled.");
@@ -2040,9 +2138,12 @@ document.querySelector("#center-map").addEventListener("click", () => {
 });
 document.querySelector("#sound-toggle").addEventListener("click", (event) => {
   const button = event.currentTarget;
-  const muted = button.classList.toggle("is-muted");
-  button.setAttribute("aria-label", muted ? "Enable sound" : "Toggle sound");
-  showToast(muted ? "Audio muted." : "Audio interface ready.");
+  soundMuted = button.classList.toggle("is-muted");
+  button.setAttribute("aria-pressed", String(soundMuted));
+  button.setAttribute("aria-label", soundMuted ? "Unmute sound" : "Mute sound");
+  button.title = soundMuted ? "Unmute sound" : "Mute sound";
+  if (!soundMuted) playSfx("pulse");
+  showToast(soundMuted ? "Audio muted." : "Audio enabled.");
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && levelMenu.open) {

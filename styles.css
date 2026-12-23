@@ -122,7 +122,10 @@ body.menu-open .command-center { opacity: .38; filter: blur(3px); transform: sca
 .icon-button, .map-expand { background: transparent; border: 1px solid var(--line); color: #8993a3; cursor: pointer; }
 .icon-button { width: 36px; height: 36px; display: grid; place-items: center; }
 .icon-button svg { width: 18px; height: 18px; }
-.icon-button.is-muted { color: #464c59; }
+.icon-button.is-muted { color: #e79094; border-color: #6b3b44; background: #1d1216; }
+.icon-button .sound-mute-slash { display: none; }
+.icon-button.is-muted .sound-waves { display: none; }
+.icon-button.is-muted .sound-mute-slash { display: block; }
 
 .mission-strip { min-height: 76px; margin: 19px 0; padding: 0 18px; display: flex; align-items: center; gap: 25px; background: linear-gradient(100deg, #121723, #11141e 72%); border: 1px solid #242a39; border-left: 2px solid var(--cyan); }
 .mission-name { min-width: 218px; display: flex; align-items: center; gap: 12px; }
@@ -336,8 +339,37 @@ body[data-level="beginner"] .bottom-hint > span:first-child { color: #91dfb8; }
 .turn-arrow { font-size: 16px; }
 .end-turn-button kbd { border-color: #426461; color: #93b8b4; }
 @keyframes emp-alert { from { opacity: .58; } to { opacity: 1; } }
+@keyframes fx-glow-pulse {
+  0% { box-shadow: inset 0 0 0 2px #66e1dfcc, inset 0 0 55px #66e1df55; }
+  100% { box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 transparent; }
+}
+@keyframes fx-glow-emp {
+  0% { box-shadow: inset 0 0 0 3px #ffcb6b, inset 0 0 75px #ff9a3d77; filter: brightness(1.22) contrast(1.08); }
+  35% { box-shadow: inset 0 0 0 2px #ff8a3d, inset 0 0 40px #ff9a3d44; filter: brightness(0.95); }
+  100% { box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 transparent; filter: none; }
+}
+@keyframes fx-glow-unlock {
+  0% { box-shadow: inset 0 0 0 3px #8fffe0, inset 0 0 68px #66e1df66; }
+  100% { box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 transparent; }
+}
+@keyframes fx-glow-win {
+  0% { box-shadow: inset 0 0 0 3px #91dfb8, inset 0 0 90px #61d5ca70; }
+  50% { box-shadow: inset 0 0 0 2px #79f2efcc, inset 0 0 60px #91dfb844; }
+  100% { box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 transparent; }
+}
+@keyframes fx-glow-lose {
+  0% { box-shadow: inset 0 0 0 3px #fa6777, inset 0 0 90px #fa67776e; }
+  50% { box-shadow: inset 0 0 0 2px #fa677799, inset 0 0 50px #fa677733; }
+  100% { box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 transparent; }
+}
+.canvas-wrap.fx-pulse { animation: fx-glow-pulse .58s ease-out both; }
+.canvas-wrap.fx-emp { animation: fx-glow-emp .75s ease-out both; }
+.canvas-wrap.fx-unlock { animation: fx-glow-unlock .58s ease-out both; }
+.canvas-wrap.fx-win { animation: fx-glow-win 1.1s ease-out both; }
+.canvas-wrap.fx-lose { animation: fx-glow-lose 1.1s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .turn-badge.emp-warning, .map-node-target.emp-warning { animation: none; }
+  .canvas-wrap.fx-pulse, .canvas-wrap.fx-emp, .canvas-wrap.fx-unlock, .canvas-wrap.fx-win, .canvas-wrap.fx-lose { animation: none; }
   .level-menu[open], .level-menu::backdrop, .level-menu[open].is-closing, .level-menu[open].is-closing::backdrop, .command-center.mission-entering { animation: none; }
   .mission-result[open] { animation: none; }
   .level-choice, .level-menu-close { transition: none; }
