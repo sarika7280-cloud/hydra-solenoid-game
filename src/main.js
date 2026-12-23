@@ -510,6 +510,10 @@ function resetLevelState(levelId) {
   if (!config) return false;
   clearTimeout(enemyTurnTimer);
   enemyTurnTimer = undefined;
+  clearTimeout(glowEffectTimer);
+  glowEffectTimer = null;
+  document.querySelector(".canvas-wrap")?.classList.remove("fx-pulse", "fx-emp", "fx-unlock", "fx-win", "fx-lose");
+  canvas.style.cursor = "crosshair";
   currentLevelId = levelId;
   RELAYS.splice(0, RELAYS.length, ...config.relays.map((relay) => ({ ...relay, owner: null })));
   LOCK_GATES.splice(0, LOCK_GATES.length, ...config.gates.map((gate) => ({
@@ -867,8 +871,12 @@ function updateGateBeat(time) {
   const progress = document.querySelector("#beat-progress");
   const needle = document.querySelector("#beat-needle");
   const consolePanel = document.querySelector(".pinlock-console");
-  document.querySelector("#combo-value").textContent = `×${combo}`;
-  document.querySelector("#best-combo").textContent = `BEST ${bestCombo}`;
+  const comboValueEl = document.querySelector("#combo-value");
+  const bestComboEl = document.querySelector("#best-combo");
+  const comboText = `×${combo}`;
+  const bestText = `BEST ${bestCombo}`;
+  if (comboValueEl && comboValueEl.textContent !== comboText) comboValueEl.textContent = comboText;
+  if (bestComboEl && bestComboEl.textContent !== bestText) bestComboEl.textContent = bestText;
 
   if (!gate || LOCK_GATES.every((item) => item.unlocked)) {
     status.textContent = "ALL GATES OPEN";
