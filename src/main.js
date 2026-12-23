@@ -1,7 +1,9 @@
 const COLS = 12;
 const ROWS = 8;
 const RELAYS = [{ x: 5, y: 2, owner: null }, { x: 7, y: 5, owner: null }];
-const obstacles = new Set(["4,1", "4,5", "5,5", "6,1", "8,3", "9,6", "2,6"]);
+const LOCK_GATES = new Set(["4,1", "7,4", "8,3"]);
+const FLOW_NODES = [{ x: 2, y: 3 }, { x: 5, y: 4 }, { x: 9, y: 4 }, { x: 10, y: 6 }];
+const obstacles = new Set(["4,1", "4,5", "5,5", "6,1", "7,4", "8,3", "9,6", "2,6"]);
 const units = [
   { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "◇" },
   { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "△" },
@@ -28,6 +30,8 @@ let cellSize = 0;
 let mapX = 0;
 let mapY = 0;
 let toastTimer;
+let animationTime = 0;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const selectedUnit = () => units.find((unit) => unit.id === selectedId && unit.hp > 0);
 const livingUnits = (side) => units.filter((unit) => unit.side === side && unit.hp > 0);
@@ -112,8 +116,9 @@ function resizeCanvas() {
   drawMap();
 }
 
-function drawMap() {
+function drawMap(time = animationTime) {
   if (!cellSize) return;
+  animationTime = time;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   ctx.clearRect(0, 0, width, height);
@@ -127,6 +132,28 @@ function drawMap() {
     ctx.fillRect(x, y, i % 7 === 0 ? 1.5 : 1, i % 7 === 0 ? 1.5 : 1);
   }
 
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? "#111824" : "#101621";
+      ctx.fillRect(mapX + x * cellSize + 1, mapY + y * cellSize + 1, cellSize - 2, cellSize - 2);
+    }
+  }
+  drawWaterways(time);
+  ctx.strokeStyle = "rgba(120, 163, 183, .12)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath();
+    ctx.moveTo(mapX + x * cellSize, mapY);
+    ctx.lineTo(mapX + x * cellSize, mapY + ROWS * cellSize);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath();
+    ctx.moveTo(mapX, mapY + y * cellSize);
+    ctx.lineTo(mapX + COLS * cellSize, mapY + y * cellSize);
+    ctx.stroke();
+  }
+
   const selected = selectedUnit();
   const reachable = selected && !selected.moved && mode === "move" && phase === "player" ? getReachable(selected) : new Set();
   for (let y = 0; y < ROWS; y++) {
@@ -135,9 +162,8 @@ function drawMap() {
       const py = mapY + y * cellSize;
       const key = `${x},${y}`;
       const isObstacle = obstacles.has(key);
-      ctx.fillStyle = (x + y) % 2 === 0 ? "#111824" : "#101621";
-      ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
-      if (isObstacle) drawAsteroid(px, py);
+      if (LOCK_GATES.has(key)) drawLockGate(px, py, time);
+      else if (isObstacle) drawAsteroid(px, py);
       if (reachable.has(key)) {
         ctx.fillStyle = "rgba(76, 201, 191, .11)";
         ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
@@ -159,6 +185,7 @@ function drawMap() {
       }
     }
   }
+  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, time);
 
   if (selected && mode === "attack" && !selected.attacked) {
     for (const enemy of livingUnits("enemy")) {
@@ -176,6 +203,105 @@ function drawMap() {
 
   for (const unit of units) if (unit.hp > 0) drawUnit(unit, unit.id === selectedId);
   drawFrame(width, height);
+}
+
+function drawWaterways(time) {
+  const centerY = mapY + ROWS * cellSize / 2;
+  const amplitude = cellSize * 1.85;
+  const phases = [-Math.PI / 3, Math.PI / 3, Math.PI];
+  const gradient = ctx.createLinearGradient(mapX, centerY, mapX + COLS * cellSize, centerY);
+  gradient.addColorStop(0, "#115376");
+  gradient.addColorStop(.48, "#247aa2");
+  gradient.addColorStop(1, "#14536f");
+
+  for (const phase of phases) {
+    const path = new Path2D();
+    const steps = COLS * 10;
+    for (let step = 0; step <= steps; step++) {
+      const progress = step / steps;
+      const x = mapX + progress * COLS * cellSize;
+      const y = centerY + Math.sin(progress * Math.PI + phase) * amplitude;
+      if (step === 0) path.moveTo(x, y);
+      else path.lineTo(x, y);
+    }
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#07131e";
+    ctx.lineWidth = cellSize * .82;
+    ctx.stroke(path);
+    ctx.shadowColor = "#239bd4";
+    ctx.shadowBlur = cellSize * .24;
+    ctx.strokeStyle = "#10435e";
+    ctx.lineWidth = cellSize * .66;
+    ctx.stroke(path);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = cellSize * .5;
+    ctx.stroke(path);
+    ctx.strokeStyle = "rgba(83, 200, 229, .22)";
+    ctx.lineWidth = cellSize * .29;
+    ctx.stroke(path);
+    ctx.setLineDash([cellSize * .19, cellSize * .3]);
+    ctx.lineDashOffset = -time / 42;
+    ctx.strokeStyle = "rgba(190, 245, 251, .78)";
+    ctx.lineWidth = Math.max(1, cellSize * .035);
+    ctx.stroke(path);
+    ctx.setLineDash([]);
+  }
+}
+
+function drawLockGate(px, py, time) {
+  const inset = cellSize * .19;
+  const pulse = .7 + Math.sin(time / 190) * .18;
+  ctx.save();
+  ctx.fillStyle = "rgba(30, 13, 30, .94)";
+  ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+  ctx.shadowColor = "#ff55c8";
+  ctx.shadowBlur = cellSize * .28;
+  ctx.strokeStyle = `rgba(255, 105, 210, ${pulse})`;
+  ctx.lineWidth = Math.max(1, cellSize * .035);
+  ctx.strokeRect(px + inset, py + inset, cellSize - inset * 2, cellSize - inset * 2);
+  ctx.beginPath();
+  ctx.moveTo(px + inset, py + cellSize * .35);
+  ctx.lineTo(px + cellSize - inset, py + cellSize * .35);
+  ctx.moveTo(px + inset, py + cellSize * .65);
+  ctx.lineTo(px + cellSize - inset, py + cellSize * .65);
+  ctx.stroke();
+  ctx.shadowBlur = cellSize * .2;
+  for (let bar = 0; bar < 3; bar++) {
+    const x = px + cellSize * (.38 + bar * .12);
+    ctx.beginPath();
+    ctx.moveTo(x, py + cellSize * .39);
+    ctx.lineTo(x, py + cellSize * .61);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ffe0f3";
+  ctx.beginPath();
+  ctx.arc(px + cellSize / 2, py + cellSize / 2, Math.max(1.4, cellSize * .035), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlowNode(x, y, time) {
+  const cx = mapX + (x + .5) * cellSize;
+  const cy = mapY + (y + .5) * cellSize;
+  const pulse = .72 + Math.sin(time / 250 + x) * .22;
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  ctx.shadowColor = "#6af7ff";
+  ctx.shadowBlur = cellSize * .24;
+  ctx.strokeStyle = "#62e6f3";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, cellSize * .105, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#c3fbff";
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(1.6, cellSize * .045), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawAsteroid(px, py) {
@@ -202,7 +328,7 @@ function drawAsteroid(px, py) {
 function drawRelay(px, py, owner) {
   const cx = px + cellSize / 2;
   const cy = py + cellSize / 2;
-  const color = owner === "player" ? "#66e1df" : owner === "enemy" ? "#fa6777" : "#cdb56b";
+  const color = owner === "enemy" ? "#ff63cb" : "#75f0ed";
   ctx.strokeStyle = color;
   ctx.globalAlpha = .86;
   ctx.lineWidth = 1;
@@ -233,7 +359,7 @@ function drawUnit(unit, isSelected) {
   ctx.save();
   if (isSelected) {
     ctx.strokeStyle = "#66e1df";
-    ctx.globalAlpha = .55 + Math.sin(Date.now() / 240) * .2;
+    ctx.globalAlpha = reducedMotion.matches ? .65 : .55 + Math.sin(animationTime / 240) * .2;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy, cellSize * .41, 0, Math.PI * 2);
@@ -428,6 +554,11 @@ function enemyTurn() {
   }, 450);
 }
 
+function animateMap(time) {
+  drawMap(time);
+  if (!reducedMotion.matches) requestAnimationFrame(animateMap);
+}
+
 canvas.addEventListener("click", handleMapClick);
 canvas.addEventListener("mousemove", (event) => {
   const rect = canvas.getBoundingClientRect();
@@ -463,9 +594,14 @@ document.addEventListener("keydown", (event) => {
   if (event.key.toLowerCase() === "g") setMode("guard");
   if (event.key === "Enter") enemyTurn();
 });
+reducedMotion.addEventListener("change", () => {
+  if (reducedMotion.matches) drawMap();
+  else requestAnimationFrame(animateMap);
+});
 new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 window.addEventListener("resize", resizeCanvas);
 
 addEvent("Task force deployed.", "", "Awaiting your orders.");
 addEvent("Enemy signatures detected.", "enemy", "Three hostile ships.");
 updateInterface();
+requestAnimationFrame(animateMap);

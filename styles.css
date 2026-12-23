@@ -99,9 +99,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .map-toast.show { opacity: 1; transform: translate(-50%, 0); }
 .map-bottomline { height: 34px; flex: none; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #202634; color: #75808f; font-size: 8px; letter-spacing: .5px; }
 .map-bottomline > span:first-child { color: #81d9d4; }
-.legend-dot { width: 5px; height: 5px; display: inline-block; margin: 0 3px 0 8px; border-radius: 50%; background: #54b8f5; }
-.legend-dot.hostile { background: #ed7080; }
-.legend-dot.relay { background: #d4b96d; }
+.map-legend, .map-legend > span { display: flex; align-items: center; }
+.map-legend { gap: 11px; color: #8996a5; }
+.map-legend > span { gap: 4px; }
+.legend-dot { width: 5px; height: 5px; display: inline-block; border-radius: 50%; background: #54b8f5; }
+.legend-dot.channel { background: #50b7e6; box-shadow: 0 0 6px #50b7e6; }
+.legend-dot.node { background: #79f2ef; box-shadow: 0 0 7px #79f2ef; }
+.legend-dot.lock { background: #ff63cb; box-shadow: 0 0 6px #ff63cb; }
 #cursor-coords { color: #596473; }
 
 .command-panel { padding-bottom: 0; }
@@ -212,7 +216,9 @@ kbd { padding: 2px 4px; border: 1px solid #303746; color: #7c8796; font: 8px var
   .icon-button { width: 31px; height: 31px; }
   .map-topline { padding: 0 8px; font-size: 7px; letter-spacing: .6px; }
   .map-bottomline { padding: 0 7px; font-size: 7px; }
-  .legend-dot { margin-left: 3px; }
+  .map-legend { gap: 6px; }
+  .map-legend > span { gap: 3px; }
+  #cursor-coords { display: none; }
   .fleet-card { grid-template-columns: 25px 1fr; }
   .ship-avatar { width: 24px; height: 24px; }
   .ship-info strong { font-size: 8px; }
