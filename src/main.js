@@ -49,6 +49,7 @@ const LEVEL_CONFIGS = {
     mapName: "CALM CURRENT",
     energy: 120,
     completionReward: 500,
+    objectiveTimeMs: 15 * 60 * 1000,
     obstacles: ["4,5", "6,1"],
     siltGates: [SILT_GATE_LAYOUT[0], SILT_GATE_LAYOUT[3]],
     relays: RELAY_LAYOUT,
@@ -80,6 +81,7 @@ const LEVEL_CONFIGS = {
     mapName: "BRAIDED REACH",
     energy: 120,
     completionReward: 1000,
+    objectiveTimeMs: 10 * 60 * 1000,
     empInterval: EMP_INTERVAL,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
     siltGates: SILT_GATE_LAYOUT,
@@ -119,6 +121,7 @@ const LEVEL_CONFIGS = {
     mapName: "DROWNED CIRCUIT",
     energy: 120,
     completionReward: 1500,
+    objectiveTimeMs: 8 * 60 * 1000,
     empInterval: 3,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
     siltGates: SILT_GATE_LAYOUT,
@@ -211,6 +214,7 @@ const canvas = document.querySelector("#battle-map");
 const ctx = canvas.getContext("2d");
 const levelMenu = document.querySelector("#level-menu");
 const levelMenuClose = document.querySelector("#close-level-menu");
+const resultDialog = document.querySelector("#mission-result");
 const nodeControls = document.querySelector("#map-node-controls");
 const gateControls = document.querySelector("#map-gate-controls");
 const selectedShip = document.querySelector("#selected-ship");
@@ -224,6 +228,12 @@ let mode = "move";
 let turn = 1;
 let phase = "player";
 let gameOver = false;
+let missionOutcome = null;
+let missionOutcomeReason = "";
+let missionEndedAt = 0;
+let objectiveStartedAt = 0;
+let objectiveDeadline = 0;
+let objectivePausedAt = 0;
 let energy = 120;
 let missionScore = 0;
 let pulseAttempts = 0;
@@ -245,6 +255,7 @@ let mapY = 0;
 let toastTimer;
 let menuCloseTimer;
 let missionTransitionTimer;
+let enemyTurnTimer;
 let hasStartedGame = false;
 let animationTime = 0;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -283,6 +294,75 @@ function updateScoreDisplay() {
     ? `EARNED +${config.completionReward.toLocaleString()}`
     : `CLEAR +${config.completionReward.toLocaleString()}`;
   reward.classList.toggle("reward-earned", completionRewardEarned);
+}
+
+function getObjectiveRemainingMs() {
+  const config = LEVEL_CONFIGS[currentLevelId];
+  if (!objectiveStartedAt) return config.objectiveTimeMs;
+  const referenceTime = objectivePausedAt || (missionEndedAt || performance.now());
+  return Math.max(0, objectiveDeadline - referenceTime);
+}
+
+function formatClock(milliseconds, roundUp = true) {
+  const seconds = Math.max(0, roundUp ? Math.ceil(milliseconds / 1000) : Math.floor(milliseconds / 1000));
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function renderObjectiveTimer() {
+  const remaining = getObjectiveRemainingMs();
+  const timer = document.querySelector("#objective-timer");
+  timer.textContent = formatClock(remaining);
+  timer.dateTime = `PT${Math.ceil(remaining / 1000)}S`;
+  const display = document.querySelector(".objective-timer");
+  display.classList.toggle("timer-warning", remaining <= 60_000);
+  display.classList.toggle("timer-critical", remaining <= 15_000);
+  return remaining;
+}
+
+function startObjectiveTimer() {
+  if (objectiveStartedAt) return;
+  const now = performance.now();
+  objectiveStartedAt = now;
+  objectiveDeadline = now + LEVEL_CONFIGS[currentLevelId].objectiveTimeMs;
+  objectivePausedAt = levelMenu.open ? now : 0;
+  renderObjectiveTimer();
+}
+
+function pauseObjectiveTimer() {
+  if (objectiveStartedAt && !objectivePausedAt && !gameOver) objectivePausedAt = performance.now();
+}
+
+function resumeObjectiveTimer() {
+  if (!objectivePausedAt || gameOver) return;
+  objectiveDeadline += performance.now() - objectivePausedAt;
+  objectivePausedAt = 0;
+  renderObjectiveTimer();
+}
+
+function checkObjectiveTimeout() {
+  const remaining = renderObjectiveTimer();
+  if (!objectiveStartedAt || remaining > 0 || gameOver) return false;
+  gameOver = true;
+  missionOutcome = "lose";
+  missionOutcomeReason = "Objective time expired.";
+  missionEndedAt = performance.now();
+  addEvent("Objective timer expired.", "enemy", "The fleet ran out of time to secure both relays.");
+  showToast("MISSION FAILED — OBJECTIVE TIME EXPIRED");
+  return true;
+}
+
+function showMissionResult() {
+  if (!gameOver || !missionOutcome || resultDialog.open) return;
+  const config = LEVEL_CONFIGS[currentLevelId];
+  document.querySelector("#result-kicker").textContent = missionOutcome === "win"
+    ? "OBJECTIVE SECURED"
+    : missionOutcomeReason === "Objective time expired." ? "TIME EXPIRED" : "FLEET LOST";
+  document.querySelector("#result-title").textContent = missionOutcome === "win" ? "MISSION COMPLETE" : "MISSION FAILED";
+  document.querySelector("#result-copy").textContent = missionOutcomeReason;
+  document.querySelector("#result-score").textContent = missionScore.toLocaleString();
+  document.querySelector("#result-time").textContent = formatClock(config.objectiveTimeMs - getObjectiveRemainingMs(), false);
+  resultDialog.dataset.outcome = missionOutcome;
+  resultDialog.showModal();
 }
 
 function trackPulseAccuracy(timing) {
@@ -324,6 +404,8 @@ function setSurgePhase(active) {
 function resetLevelState(levelId) {
   const config = LEVEL_CONFIGS[levelId];
   if (!config) return false;
+  clearTimeout(enemyTurnTimer);
+  enemyTurnTimer = undefined;
   currentLevelId = levelId;
   RELAYS.splice(0, RELAYS.length, ...config.relays.map((relay) => ({ ...relay, owner: null })));
   LOCK_GATES.splice(0, LOCK_GATES.length, ...config.gates.map((gate) => ({
@@ -364,6 +446,12 @@ function resetLevelState(levelId) {
   turn = 1;
   phase = "player";
   gameOver = false;
+  missionOutcome = null;
+  missionOutcomeReason = "";
+  missionEndedAt = 0;
+  objectiveStartedAt = 0;
+  objectiveDeadline = 0;
+  objectivePausedAt = 0;
   energy = config.energy;
   missionScore = 0;
   pulseAttempts = 0;
@@ -941,6 +1029,7 @@ function healthPips(unit) {
 }
 
 function updateInterface() {
+  checkObjectiveTimeout();
   const selected = selectedUnit();
   const players = livingUnits("player");
   const controlled = RELAYS.filter((relay) => relay.owner === "player").length;
@@ -948,6 +1037,9 @@ function updateInterface() {
 
   if (!gameOver && controlled === RELAYS.length) {
     gameOver = true;
+    missionOutcome = "win";
+    missionOutcomeReason = "Both signal relays secured.";
+    missionEndedAt = performance.now();
     completionRewardEarned = true;
     const reward = LEVEL_CONFIGS[currentLevelId].completionReward;
     missionScore += reward;
@@ -956,6 +1048,9 @@ function updateInterface() {
   }
   if (!gameOver && players.length === 0) {
     gameOver = true;
+    missionOutcome = "lose";
+    missionOutcomeReason = "All fleet ships were lost.";
+    missionEndedAt = performance.now();
     addEvent("Task force destroyed.", "enemy", "Mission failed.");
     showToast("MISSION FAILED — TASK FORCE LOST");
   }
@@ -976,6 +1071,7 @@ function updateInterface() {
   relayDots.forEach((dot, index) => dot.classList.toggle("owned", RELAYS[index].owner === "player"));
   document.querySelectorAll(".command-button").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
   modeLabel.textContent = mode === "move" ? "MOVE MODE" : mode === "attack" ? "ATTACK MODE" : "GUARD MODE";
+  document.querySelector("#end-turn").disabled = gameOver || phase !== "player";
 
   fleetList.innerHTML = units.filter((unit) => unit.side === "player").map((unit) => `
     <button class="fleet-card ${unit.id === selectedId ? "selected" : ""} ${unit.hp === 0 ? "destroyed" : ""}" type="button" data-unit="${unit.id}" ${unit.hp === 0 ? "disabled" : ""} aria-label="${unit.name}, ${unit.hp} hull">
@@ -994,6 +1090,7 @@ function updateInterface() {
   updateGateControls();
   drawMap();
   updateTutorial();
+  showMissionResult();
 }
 
 function resizeCanvas() {
@@ -1694,10 +1791,11 @@ function animateMissionTransition() {
 }
 
 function openLevelMenu() {
-  if (phase !== "player") {
+  if (phase !== "player" && !gameOver) {
     showToast("Wait until your turn to select a mission.");
     return;
   }
+  pauseObjectiveTimer();
   levelMenuClose.hidden = !hasStartedGame;
   document.querySelectorAll(".level-choice").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.levelChoice === currentLevelId));
@@ -1714,26 +1812,42 @@ function closeLevelMenu() {
     levelMenu.close();
     levelMenu.classList.remove("is-closing");
     document.body.classList.remove("menu-open");
+    resumeObjectiveTimer();
     if (hasStartedGame) document.querySelector("#open-level-menu").focus({ preventScroll: true });
   }, reducedMotion.matches ? 0 : 240);
 }
 
-function selectLevel(levelId) {
-  if (!LEVEL_CONFIGS[levelId]) return;
-  if (levelId === currentLevelId) return;
-  if (phase !== "player") {
-    showToast("Wait until your turn to change levels.");
-    return;
-  }
+function initializeLevel(levelId) {
   resetLevelState(levelId);
   eventList.replaceChildren();
   updateLevelPresentation();
   createNodeControls();
   createGateControls();
   for (const [message, type, detail] of LEVEL_CONFIGS[levelId].events) addEvent(message, type, detail);
+  startObjectiveTimer();
   updateInterface();
   animateMissionTransition();
+}
+
+function selectLevel(levelId) {
+  if (!LEVEL_CONFIGS[levelId]) return;
+  if (levelId === currentLevelId) {
+    if (gameOver) restartCurrentLevel();
+    return;
+  }
+  if (phase !== "player" && !gameOver) {
+    showToast("Wait until your turn to change levels.");
+    return;
+  }
+  initializeLevel(levelId);
   showToast(`${LEVEL_CONFIGS[levelId].title} ready.`);
+}
+
+function restartCurrentLevel() {
+  const config = LEVEL_CONFIGS[currentLevelId];
+  initializeLevel(currentLevelId);
+  if (resultDialog.open) resultDialog.close();
+  showToast(`${config.title} restarted.`);
 }
 
 function handleMapClick(event) {
@@ -1833,7 +1947,9 @@ function enemyTurn() {
   phase = "enemy";
   updateInterface();
   showToast(hostilePresence ? "Hostile fleet movement detected." : "Aqueduct current refreshing.");
-  setTimeout(() => {
+  enemyTurnTimer = setTimeout(() => {
+    enemyTurnTimer = undefined;
+    if (gameOver || phase !== "enemy") return;
     for (const enemy of livingUnits("enemy")) {
       if (enemy.stunned) {
         enemy.stunned = false;
@@ -1911,6 +2027,13 @@ fleetList.addEventListener("click", (event) => {
 });
 document.querySelectorAll(".command-button").forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
 document.querySelector("#end-turn").addEventListener("click", enemyTurn);
+document.querySelector("#restart-mission").addEventListener("click", restartCurrentLevel);
+document.querySelector("#result-replay").addEventListener("click", restartCurrentLevel);
+document.querySelector("#result-mission-select").addEventListener("click", () => {
+  resultDialog.close();
+  openLevelMenu();
+});
+resultDialog.addEventListener("cancel", (event) => event.preventDefault());
 document.querySelector("#center-map").addEventListener("click", () => {
   canvas.scrollIntoView({ behavior: "smooth", block: "nearest" });
   showToast("Tactical grid centered.");
@@ -1925,6 +2048,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && levelMenu.open) {
     event.preventDefault();
     if (hasStartedGame) closeLevelMenu();
+    return;
+  }
+  if (event.key.toLowerCase() === "r" && !levelMenu.open && !resultDialog.open && !event.target.matches("input, textarea")) {
+    event.preventDefault();
+    restartCurrentLevel();
     return;
   }
   if (event.target.matches("input, textarea, button, a")) {
@@ -1946,13 +2074,15 @@ document.querySelectorAll(".level-button").forEach((button) => {
 document.querySelector("#open-level-menu").addEventListener("click", openLevelMenu);
 document.querySelectorAll(".level-choice").forEach((button) => {
   button.addEventListener("click", () => {
-    if (phase !== "player") {
+    if (phase !== "player" && !gameOver) {
       showToast("Wait until your turn to select a mission.");
       return;
     }
+    const firstLaunch = !hasStartedGame;
     hasStartedGame = true;
     levelMenuClose.hidden = false;
     selectLevel(button.dataset.levelChoice);
+    if (firstLaunch || !objectiveStartedAt) startObjectiveTimer();
     closeLevelMenu();
   });
 });
@@ -1973,6 +2103,9 @@ document.querySelector("#tutorial-next").addEventListener("click", () => {
 window.setInterval(() => {
   if (reducedMotion.matches) updateGateBeat(performance.now());
 }, 50);
+window.setInterval(() => {
+  if (!gameOver && checkObjectiveTimeout()) updateInterface();
+}, 250);
 new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 window.addEventListener("resize", resizeCanvas);
 

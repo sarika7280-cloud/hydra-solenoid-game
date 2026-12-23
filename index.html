@@ -66,6 +66,22 @@
         </div>
       </div>
     </dialog>
+    <dialog class="mission-result" id="mission-result" aria-labelledby="result-title">
+      <section class="mission-result-card">
+        <div class="result-emblem" aria-hidden="true">◈</div>
+        <span class="result-kicker" id="result-kicker">OBJECTIVE SECURED</span>
+        <h2 id="result-title">MISSION COMPLETE</h2>
+        <p id="result-copy">Both signal relays secured.</p>
+        <div class="result-stats">
+          <div><span>FINAL SCORE</span><strong id="result-score">0</strong></div>
+          <div><span>TIME USED</span><strong id="result-time">00:00</strong></div>
+        </div>
+        <div class="result-actions">
+          <button class="result-replay" id="result-replay" type="button">↻ REPLAY MISSION</button>
+          <button class="result-select" id="result-mission-select" type="button">MISSION SELECT</button>
+        </div>
+      </section>
+    </dialog>
 
     <main class="command-center">
       <header class="topbar">
@@ -90,11 +106,16 @@
         <div class="mission-name"><span class="mission-icon" aria-hidden="true">◈</span><span><span class="eyebrow">ACTIVE MISSION</span><strong id="mission-name">Quiet crossing training</strong></span></div>
         <p id="mission-description">Open the locks and guide your fleet through calm waters. <span>Take your time.</span></p>
         <div class="mission-progress"><span class="progress-label">RELAY CONTROL</span><div class="relay-dots" id="relay-dots"><i></i><i></i></div><span class="progress-value" id="relay-count">0 / 2</span></div>
+        <div class="objective-timer" aria-label="Objective countdown">
+          <span class="progress-label">TIME LEFT</span>
+          <time id="objective-timer" datetime="PT900S">15:00</time>
+        </div>
         <div class="level-actions">
           <div class="level-switch" role="group" aria-label="Open the mission selector or launch Deluge.">
             <button class="level-menu-trigger" id="open-level-menu" type="button">MISSION SELECT</button>
             <button class="level-button" id="deluge-level" type="button" data-level="deluge" aria-label="Deluge challenge level" aria-pressed="false">DELUGE</button>
           </div>
+          <button class="level-button restart-button" id="restart-mission" type="button" aria-keyshortcuts="R" title="Instantly restart the current mission">↻ RESTART</button>
           <button class="guide-toggle" id="guide-toggle" type="button" aria-pressed="true">HIDE GUIDE</button>
         </div>
       </section>

@@ -18,6 +18,12 @@ The launch menu offers **Beginner — The Quiet Crossing** and **Tactical — Th
 
 Switching levels restarts the current mission. Tactical retains its four-turn EMP cadence, optional routes, and synchronized lock.
 
+## Objective timer and mission results
+
+Each mission has a real-time objective countdown: **15 minutes** for Beginner, **10 minutes** for Tactical, and **8 minutes** for Deluge. It pauses while the mission selector is open. Capture both relays to win; losing the entire fleet or running out of time ends the mission in defeat. The result screen shows the final score and time used, with options to replay or select another mission.
+
+Use **↻ Restart** or press **R** at any time for an immediate restart of the current mission. Restarting resets its timer and all mission progress.
+
 ## Project structure
 
 ```text
@@ -47,4 +53,5 @@ hydra-solenoid/
 - In Beginner, follow the guide beside your fleet and use **Next Hint** for another tip. The level selector offers training, the original Tactical mission, and the Deluge challenge.
 - End your turn to let the hostile fleet move and attack.
 - Capture both signal relays to complete the mission.
-- Keyboard shortcuts: **M** Move, **A** Attack, **G** Guard, **Enter** End turn.
+- The objective timer is real time and pauses in the mission selector. Use **↻ Restart** or **R** to restart the current mission instantly.
+- Keyboard shortcuts: **M** Move, **A** Attack, **G** Guard, **R** Restart, **Enter** End turn.
