@@ -206,6 +206,8 @@ const units = [];
 
 const canvas = document.querySelector("#battle-map");
 const ctx = canvas.getContext("2d");
+const levelMenu = document.querySelector("#level-menu");
+const levelMenuClose = document.querySelector("#close-level-menu");
 const nodeControls = document.querySelector("#map-node-controls");
 const gateControls = document.querySelector("#map-gate-controls");
 const selectedShip = document.querySelector("#selected-ship");
@@ -234,6 +236,9 @@ let cellSize = 0;
 let mapX = 0;
 let mapY = 0;
 let toastTimer;
+let menuCloseTimer;
+let missionTransitionTimer;
+let hasStartedGame = false;
 let animationTime = 0;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const rhythmOrigin = performance.now();
@@ -378,6 +383,9 @@ function updateLevelPresentation() {
     : "Tap one correct solenoid pin on each consecutive beat to build a combo.");
   document.querySelectorAll(".level-button").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.level === currentLevelId));
+  });
+  document.querySelectorAll(".level-choice").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.levelChoice === currentLevelId));
   });
   document.querySelector("#intel-card").hidden = currentLevelId === "beginner";
   document.querySelector("#guide-toggle").hidden = currentLevelId !== "beginner";
@@ -1619,6 +1627,41 @@ function updateTutorial() {
   document.querySelector("#tutorial-progress").textContent = `${content.key === "complete" ? "COMPLETE" : content.title.split(" · ")[0]} · HINT ${tutorialHintIndex + 1}/${content.tips.length}`;
 }
 
+function animateMissionTransition() {
+  if (reducedMotion.matches) return;
+  const commandCenter = document.querySelector(".command-center");
+  commandCenter.classList.remove("mission-entering");
+  void commandCenter.offsetWidth;
+  commandCenter.classList.add("mission-entering");
+  clearTimeout(missionTransitionTimer);
+  missionTransitionTimer = setTimeout(() => commandCenter.classList.remove("mission-entering"), 430);
+}
+
+function openLevelMenu() {
+  if (phase !== "player") {
+    showToast("Wait until your turn to select a mission.");
+    return;
+  }
+  levelMenuClose.hidden = !hasStartedGame;
+  document.querySelectorAll(".level-choice").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.levelChoice === currentLevelId));
+  });
+  document.body.classList.add("menu-open");
+  if (!levelMenu.open) levelMenu.showModal();
+}
+
+function closeLevelMenu() {
+  if (!levelMenu.open || levelMenu.classList.contains("is-closing")) return;
+  levelMenu.classList.add("is-closing");
+  clearTimeout(menuCloseTimer);
+  menuCloseTimer = setTimeout(() => {
+    levelMenu.close();
+    levelMenu.classList.remove("is-closing");
+    document.body.classList.remove("menu-open");
+    if (hasStartedGame) document.querySelector("#open-level-menu").focus({ preventScroll: true });
+  }, reducedMotion.matches ? 0 : 240);
+}
+
 function selectLevel(levelId) {
   if (!LEVEL_CONFIGS[levelId]) return;
   if (levelId === currentLevelId) return;
@@ -1633,6 +1676,7 @@ function selectLevel(levelId) {
   createGateControls();
   for (const [message, type, detail] of LEVEL_CONFIGS[levelId].events) addEvent(message, type, detail);
   updateInterface();
+  animateMissionTransition();
   showToast(`${LEVEL_CONFIGS[levelId].title} ready.`);
 }
 
@@ -1820,6 +1864,11 @@ document.querySelector("#sound-toggle").addEventListener("click", (event) => {
   showToast(muted ? "Audio muted." : "Audio interface ready.");
 });
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && levelMenu.open) {
+    event.preventDefault();
+    if (hasStartedGame) closeLevelMenu();
+    return;
+  }
   if (event.target.matches("input, textarea, button, a")) {
     if (event.key === "Enter" && event.target.id === "end-turn") enemyTurn();
     return;
@@ -1835,6 +1884,24 @@ reducedMotion.addEventListener("change", () => {
 });
 document.querySelectorAll(".level-button").forEach((button) => {
   button.addEventListener("click", () => selectLevel(button.dataset.level));
+});
+document.querySelector("#open-level-menu").addEventListener("click", openLevelMenu);
+document.querySelectorAll(".level-choice").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (phase !== "player") {
+      showToast("Wait until your turn to select a mission.");
+      return;
+    }
+    hasStartedGame = true;
+    levelMenuClose.hidden = false;
+    selectLevel(button.dataset.levelChoice);
+    closeLevelMenu();
+  });
+});
+levelMenuClose.addEventListener("click", closeLevelMenu);
+levelMenu.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  if (hasStartedGame) closeLevelMenu();
 });
 document.querySelector("#guide-toggle").addEventListener("click", () => {
   tutorialVisible = !tutorialVisible;
@@ -1858,4 +1925,5 @@ updateLevelPresentation();
 for (const [message, type, detail] of LEVEL_CONFIGS[currentLevelId].events) addEvent(message, type, detail);
 updateInterface();
 updateGateBeat(performance.now());
+openLevelMenu();
 requestAnimationFrame(animateMap);

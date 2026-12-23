@@ -6,6 +6,10 @@ A futuristic, turn-based tactical strategy game built with vanilla HTML, CSS, Ja
 
 Open `index.html` in a modern browser. No build step, package install, or server is required. The fonts load from Google Fonts; system fallbacks are provided.
 
+## Mission selection
+
+The launch menu offers **Beginner — The Quiet Crossing** and **Tactical — The Last Signal**, each with a difficulty label and briefing. From the active game, use **Mission Select** to switch between them; the **Deluge** challenge remains available from its in-game button.
+
 ## Levels
 
 - **Beginner — The Quiet Crossing:** a calm, enemy- and EMP-free aqueduct with two silted floodgates, three short pin codes, slow forgiving beats, and an interactive guide. Use **Next Hint** to cycle tips; the guide advances as gates open and relays are captured.

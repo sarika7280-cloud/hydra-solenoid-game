@@ -12,6 +12,61 @@
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
+    <dialog class="level-menu" id="level-menu" aria-labelledby="level-menu-title">
+      <div class="level-menu-panel">
+        <button class="level-menu-close" id="close-level-menu" type="button" aria-label="Return to current mission" hidden>×</button>
+        <div class="level-menu-heading">
+          <span class="menu-eyebrow"><i></i> HYDRA SOLENOID / OPERATION ARCHIVE</span>
+          <h2 id="level-menu-title">SELECT YOUR OPERATION</h2>
+          <p>Choose a route into the aqueduct. Every command shapes the current.</p>
+        </div>
+        <div class="level-cards">
+          <button class="level-choice level-choice--beginner" data-level-choice="beginner" type="button" aria-pressed="true" autofocus>
+            <span class="level-choice-meta"><span>TRAINING / 01</span><b class="difficulty-tag difficulty-tag--easy">EASY</b></span>
+            <span class="level-art" aria-hidden="true">
+              <svg viewBox="0 0 360 112" preserveAspectRatio="none">
+                <path class="art-current art-current--wide" d="M-15 76 C42 71 52 24 105 30 S167 95 220 79 286 23 375 39"/>
+                <path class="art-current" d="M-15 45 C48 51 60 94 118 78 S173 19 231 35 301 88 375 72"/>
+                <path class="art-current art-current--fine" d="M-15 58 C54 62 68 42 122 50 S174 83 234 68 310 44 375 52"/>
+                <circle class="art-node" cx="76" cy="48" r="5"/><circle class="art-node" cx="181" cy="67" r="5"/><circle class="art-node" cx="284" cy="55" r="5"/>
+              </svg>
+              <span class="art-coordinate">INNER AQUEDUCT <i>12 × 08</i></span>
+            </span>
+            <span class="level-choice-copy">
+              <strong>THE QUIET CROSSING</strong>
+              <span>Learn the locks and guide your fleet through calm waters.</span>
+            </span>
+            <span class="level-choice-facts"><span>THREAT <b>CALM</b></span><span>HOSTILES <b>NONE</b></span><span>GUIDED <b>YES</b></span></span>
+            <span class="level-choice-action">BEGIN TRAINING <b aria-hidden="true">↗</b></span>
+          </button>
+          <button class="level-choice level-choice--tactical" data-level-choice="tactical" type="button" aria-pressed="false">
+            <span class="level-choice-meta"><span>OPERATION 042</span><b class="difficulty-tag difficulty-tag--hard">ADVANCED</b></span>
+            <span class="level-art" aria-hidden="true">
+              <svg viewBox="0 0 360 112" preserveAspectRatio="none">
+                <path class="art-current art-current--wide" d="M-15 72 C44 76 63 17 111 33 S176 96 225 75 295 20 375 37"/>
+                <path class="art-current" d="M-15 42 C43 46 66 91 119 75 S173 20 229 35 304 91 375 68"/>
+                <path class="art-current art-current--fine" d="M-15 58 C54 62 68 42 122 50 S174 83 234 68 310 44 375 52"/>
+                <path class="art-link" d="M74 46 159 64 253 43 296 76"/>
+                <circle class="art-node" cx="74" cy="46" r="5"/><circle class="art-node" cx="159" cy="64" r="5"/><circle class="art-node" cx="253" cy="43" r="5"/>
+                <rect class="art-gate" x="195" y="33" width="13" height="22" rx="2"/><rect class="art-gate" x="286" y="67" width="13" height="22" rx="2"/>
+              </svg>
+              <span class="art-coordinate">V-09 / OUTER RIM <i>EMP ACTIVE</i></span>
+            </span>
+            <span class="level-choice-copy">
+              <strong>THE LAST SIGNAL</strong>
+              <span>Secure the relays under hostile fire, EMP strikes, and synchronized locks.</span>
+            </span>
+            <span class="level-choice-facts"><span>THREAT <b>ELEVATED</b></span><span>HOSTILES <b>3</b></span><span>EMP <b>PERIODIC</b></span></span>
+            <span class="level-choice-action">DEPLOY FLEET <b aria-hidden="true">↗</b></span>
+          </button>
+        </div>
+        <div class="level-menu-footer">
+          <span><i></i> SELECT A MISSION TO DEPLOY</span>
+          <span>Deluge remains available from the active mission controls.</span>
+        </div>
+      </div>
+    </dialog>
+
     <main class="command-center">
       <header class="topbar">
         <a class="brand" href="#" aria-label="Hydra Solenoid home">
@@ -36,9 +91,8 @@
         <p id="mission-description">Open the locks and guide your fleet through calm waters. <span>Take your time.</span></p>
         <div class="mission-progress"><span class="progress-label">RELAY CONTROL</span><div class="relay-dots" id="relay-dots"><i></i><i></i></div><span class="progress-value" id="relay-count">0 / 2</span></div>
         <div class="level-actions">
-          <div class="level-switch" role="group" aria-label="Choose a game level. Switching levels restarts the mission." title="Switching levels restarts the current mission.">
-            <button class="level-button" id="beginner-level" type="button" data-level="beginner" aria-label="Beginner level" aria-pressed="true">BEGINNER</button>
-            <button class="level-button" id="tactical-level" type="button" data-level="tactical" aria-label="Tactical level" aria-pressed="false">TACTICAL</button>
+          <div class="level-switch" role="group" aria-label="Open the mission selector or launch Deluge.">
+            <button class="level-menu-trigger" id="open-level-menu" type="button">MISSION SELECT</button>
             <button class="level-button" id="deluge-level" type="button" data-level="deluge" aria-label="Deluge challenge level" aria-pressed="false">DELUGE</button>
           </div>
           <button class="guide-toggle" id="guide-toggle" type="button" aria-pressed="true">HIDE GUIDE</button>
