@@ -1,5 +1,7 @@
 const COLS = 12;
 const ROWS = 8;
+const EMP_INTERVAL = 4;
+const EMP_DISABLE_TURNS = 2;
 const NODE_LAYOUT = [
   { id: "SOL-01", x: 2, y: 3 },
   { id: "SOL-02", x: 5, y: 4 },
@@ -42,7 +44,7 @@ const LEVEL_CONFIGS = {
     title: "THE LAST SIGNAL",
     mission: "Ghosts in the machine",
     description: "Claim both signal relays. Leave no ship behind.",
-    intel: "Unidentified hostiles are guarding the relay network. Expect resistance.",
+    intel: "Hostiles guard the relays. EMP warnings mark the last-used solenoid before it goes offline for two turns; strikes repeat every four turns.",
     sector: "V-09 / OUTER RIM",
     threat: "ELEVATED",
     bottomHint: "Pulse near hostiles before ending your turn.",
@@ -131,6 +133,8 @@ let lastTiming = null;
 let tutorialVisible = true;
 let tutorialStageKey = "";
 let tutorialHintIndex = 0;
+let lastActivatedNodeId = null;
+let empWarningActive = false;
 let cellSize = 0;
 let mapX = 0;
 let mapY = 0;
@@ -166,6 +170,7 @@ function resetLevelState(levelId) {
     activatedAt: 0,
     pulseAt: 0,
     cooldownTurns: 0,
+    empDisabledTurns: 0,
   })));
   units.splice(0, units.length, ...config.units.map((unit) => ({
     ...unit,
@@ -191,6 +196,8 @@ function resetLevelState(levelId) {
   tutorialVisible = true;
   tutorialStageKey = "";
   tutorialHintIndex = 0;
+  lastActivatedNodeId = null;
+  empWarningActive = false;
   return true;
 }
 
@@ -255,7 +262,7 @@ function createNodeControls() {
 }
 
 function updateNodeControls() {
-  const activeNodes = FLOW_NODES.filter((node) => node.active).length;
+  const activeNodes = FLOW_NODES.filter((node) => node.active && node.empDisabledTurns === 0).length;
   document.querySelector("#active-node-count").textContent = `${activeNodes} / ${FLOW_NODES.length}`;
   const gate = selectedGate();
   for (const node of FLOW_NODES) {
@@ -263,13 +270,18 @@ function updateNodeControls() {
     if (!button) continue;
     button.style.left = `${((mapX + (node.x + .5) * cellSize) / canvas.clientWidth) * 100}%`;
     button.style.top = `${((mapY + (node.y + .5) * cellSize) / canvas.clientHeight) * 100}%`;
-    button.disabled = phase !== "player" || gameOver;
+    const empDisabled = node.empDisabledTurns > 0;
+    const empWarning = empWarningActive && node.id === lastActivatedNodeId;
+    button.disabled = phase !== "player" || gameOver || empDisabled;
     button.classList.toggle("cooling", node.cooldownTurns > 0);
-    button.querySelector(".node-cooldown").textContent = node.cooldownTurns > 0 ? `${node.cooldownTurns}T` : "";
+    button.classList.toggle("emp-warning", empWarning);
+    button.classList.toggle("emp-disabled", empDisabled);
+    button.querySelector(".node-cooldown").textContent = empDisabled ? `EMP ${node.empDisabledTurns}T` : node.cooldownTurns > 0 ? `${node.cooldownTurns}T` : "";
     button.setAttribute("aria-pressed", String(node.active));
-    const pulseStatus = node.cooldownTurns > 0 ? `magnetic pulse cooling for ${node.cooldownTurns} turn(s)` : "magnetic pulse ready";
-    button.setAttribute("aria-label", `${node.id} solenoid node, ${node.active ? "online" : "inactive"}, ${pulseStatus}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${node.active ? "." : ". First activation routes 25 energy to the fleet."}`);
-    button.title = `${node.id} — ${pulseStatus}${gate && !gate.unlocked ? ` — pin for ${gate.id}` : ""}`;
+    const pulseStatus = empDisabled ? "pulse and pin input unavailable" : node.cooldownTurns > 0 ? `magnetic pulse cooling for ${node.cooldownTurns} turn(s)` : "magnetic pulse ready";
+    const empStatus = empDisabled ? `disabled by EMP for ${node.empDisabledTurns} turn(s)` : empWarning ? "EMP warning, discharge expected next turn" : "";
+    button.setAttribute("aria-label", `${node.id} solenoid node, ${empDisabled ? "temporarily offline" : node.active ? "online" : "inactive"}, ${pulseStatus}${empStatus ? `, ${empStatus}` : ""}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${node.active ? "." : ". First activation routes 25 energy to the fleet."}`);
+    button.title = `${node.id} — ${empStatus || pulseStatus}${gate && !gate.unlocked ? ` — pin for ${gate.id}` : ""}`;
   }
 }
 
@@ -394,9 +406,11 @@ function selectGate(id) {
 function activateNode(id) {
   const node = FLOW_NODES.find((item) => item.id === id);
   if (!node) return;
+  if (node.empDisabledTurns > 0) return showToast(`${node.id} disabled by EMP — ${node.empDisabledTurns} turn(s) remaining.`);
   if (phase !== "player" || gameOver) return showToast("Solenoid nodes can only be activated on your turn.");
 
   const now = performance.now();
+  lastActivatedNodeId = node.id;
   const firstActivation = !node.active;
   const pulseReady = node.cooldownTurns === 0;
   let stunnedCount = 0;
@@ -527,6 +541,9 @@ function updateInterface() {
   document.querySelector("#turn-label").textContent = gameOver
     ? controlled === RELAYS.length ? "MISSION COMPLETE" : "MISSION FAILED"
     : phase === "player" ? "YOUR TURN" : livingUnits("enemy").length ? "HOSTILE TURN" : "CURRENT FLOWS";
+  const turnBadge = document.querySelector(".turn-badge");
+  turnBadge.classList.toggle("emp-warning", empWarningActive);
+  turnBadge.title = empWarningActive ? "EMP discharge expected at the end of this turn." : "";
   document.querySelector("#turn-number").textContent = String(turn).padStart(2, "0");
   document.querySelector("#fleet-count").textContent = `${String(players.length).padStart(2, "0")} ACTIVE`;
   document.querySelector("#relay-count").textContent = `${controlled} / ${RELAYS.length}`;
@@ -642,7 +659,10 @@ function drawMap(time = animationTime) {
       }
     }
   }
-  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time, palette.node);
+  for (const node of FLOW_NODES) {
+    const empWarning = empWarningActive && node.id === lastActivatedNodeId;
+    drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time, palette.node, empWarning, node.empDisabledTurns);
+  }
 
   if (selected && mode === "attack" && !selected.attacked) {
     for (const enemy of livingUnits("enemy")) {
@@ -761,15 +781,16 @@ function drawLockGate(px, py, gate, time, selected) {
   ctx.restore();
 }
 
-function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, color) {
+function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, color, empWarning, empDisabledTurns) {
   const cx = mapX + (x + .5) * cellSize;
   const cy = mapY + (y + .5) * cellSize;
   const pulse = active ? .84 + Math.sin(time / (cooldownTurns ? 430 : 180) + x) * .16 : .65 + Math.sin(time / 250 + x) * .28;
+  const statusColor = empDisabledTurns > 0 ? "#eea66f" : empWarning ? "#ffe08b" : color;
   ctx.save();
-  ctx.globalAlpha = pulse;
-  ctx.shadowColor = color;
+  ctx.globalAlpha = empDisabledTurns > 0 ? .62 + Math.sin(time / 160) * .12 : pulse;
+  ctx.shadowColor = statusColor;
   ctx.shadowBlur = active ? cellSize * .4 : cellSize * .28;
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = statusColor;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(cx, cy, cellSize * (active ? .17 : .13), 0, Math.PI * 2);
@@ -779,7 +800,24 @@ function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time, c
     ctx.arc(cx, cy, cellSize * (.24 + Math.sin(time / 210 + x) * .025), 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = color;
+  if (empWarning || empDisabledTurns > 0) {
+    ctx.globalAlpha = empDisabledTurns > 0 ? .9 : .72 + Math.sin(time / 130) * .2;
+    ctx.strokeStyle = statusColor;
+    ctx.lineWidth = Math.max(1, cellSize * .035);
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * (empDisabledTurns > 0 ? .32 : .34 + Math.sin(time / 150) * .035), 0, Math.PI * 2);
+    ctx.stroke();
+    if (empDisabledTurns > 0) {
+      const mark = cellSize * .08;
+      ctx.beginPath();
+      ctx.moveTo(cx - mark, cy - mark);
+      ctx.lineTo(cx + mark, cy + mark);
+      ctx.moveTo(cx + mark, cy - mark);
+      ctx.lineTo(cx - mark, cy + mark);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = statusColor;
   ctx.beginPath();
   ctx.arc(cx, cy, Math.max(1.8, cellSize * (active ? .075 : .055)), 0, Math.PI * 2);
   ctx.fill();
@@ -999,7 +1037,7 @@ function getTutorialContent() {
     title: "TRAINING COMPLETE",
     tips: [
       "Both relays are secure. You have learned movement, solenoid timing, and pin-lock gates.",
-      "Ready for a challenge? Choose Tactical to play the original mission with hostiles and faster, longer gate codes.",
+      "Ready for a challenge? Tactical adds hostiles, faster gate codes, and EMP warnings that disable the last-used solenoid for two turns.",
     ],
   };
 }
@@ -1110,6 +1148,27 @@ function attack(attacker, target) {
   updateInterface();
 }
 
+function warnForEmp() {
+  empWarningActive = true;
+  const target = FLOW_NODES.find((node) => node.id === lastActivatedNodeId);
+  const targetText = target ? `${target.id} marked for interference on turn ${String(turn + 1).padStart(2, "0")}.` : `Interference on turn ${String(turn + 1).padStart(2, "0")} will target the last-used solenoid.`;
+  addEvent("EMP charge detected.", "enemy", targetText);
+  showToast(target ? `${target.id} EMP WARNING — STRIKE NEXT TURN` : "EMP WARNING — SOLENOID INTERFERENCE NEXT TURN");
+}
+
+function dischargeEmp() {
+  empWarningActive = false;
+  const target = FLOW_NODES.find((node) => node.id === lastActivatedNodeId);
+  if (!target) {
+    addEvent("EMP discharged.", "enemy", "No solenoid signal detected; no node disabled.");
+    showToast("EMP DISCHARGED — NO SOLENOID SIGNAL");
+    return;
+  }
+  target.empDisabledTurns = EMP_DISABLE_TURNS;
+  addEvent("EMP discharged.", "enemy", `${target.id} offline for ${EMP_DISABLE_TURNS} turns. Pulse and pin input disabled.`);
+  showToast(`${target.id} DISABLED BY EMP — ${EMP_DISABLE_TURNS} TURN COOLDOWN`);
+}
+
 function enemyTurn() {
   if (phase !== "player" || gameOver) return;
   const hostilePresence = livingUnits("enemy").length > 0;
@@ -1145,9 +1204,20 @@ function enemyTurn() {
     }
     for (const node of FLOW_NODES) {
       if (node.cooldownTurns > 0) node.cooldownTurns -= 1;
+      if (node.empDisabledTurns > 0) {
+        node.empDisabledTurns -= 1;
+        if (node.empDisabledTurns === 0) {
+          addEvent(`${node.id} EMP lockout cleared.`, "", "Solenoid back online.");
+          showToast(`${node.id} BACK ONLINE — EMP COOLDOWN CLEARED`);
+        }
+      }
     }
     captureRelays();
     turn += 1;
+    if (currentLevelId === "tactical") {
+      if (turn % EMP_INTERVAL === EMP_INTERVAL - 1) warnForEmp();
+      else if (turn % EMP_INTERVAL === 0) dischargeEmp();
+    }
     phase = "player";
     for (const unit of units) {
       unit.moved = false;
