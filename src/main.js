@@ -48,6 +48,7 @@ const LEVEL_CONFIGS = {
     bottomHint: "Route around silted gates; nodes can be repositioned.",
     mapName: "CALM CURRENT",
     energy: 120,
+    completionReward: 500,
     obstacles: ["4,5", "6,1"],
     siltGates: [SILT_GATE_LAYOUT[0], SILT_GATE_LAYOUT[3]],
     relays: RELAY_LAYOUT,
@@ -78,6 +79,7 @@ const LEVEL_CONFIGS = {
     bottomHint: "Follow linked nodes to optional bypasses; sync both pins on the same beat.",
     mapName: "BRAIDED REACH",
     energy: 120,
+    completionReward: 1000,
     empInterval: EMP_INTERVAL,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
     siltGates: SILT_GATE_LAYOUT,
@@ -116,6 +118,7 @@ const LEVEL_CONFIGS = {
     bottomHint: "Clear marked floodgate tiles before each surge; watch EMP warnings.",
     mapName: "DROWNED CIRCUIT",
     energy: 120,
+    completionReward: 1500,
     empInterval: 3,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
     siltGates: SILT_GATE_LAYOUT,
@@ -222,6 +225,10 @@ let turn = 1;
 let phase = "player";
 let gameOver = false;
 let energy = 120;
+let missionScore = 0;
+let pulseAttempts = 0;
+let accuratePulseAttempts = 0;
+let completionRewardEarned = false;
 let combo = 0;
 let bestCombo = 0;
 let lastTiming = null;
@@ -261,6 +268,34 @@ function updateSurgeStatus() {
   const active = SURGE_GATES.some((gate) => gate.active);
   status.textContent = active ? "FLOOD ACTIVE" : "SURGE NEXT TURN";
   status.classList.toggle("surge-active", active);
+}
+
+function updateScoreDisplay() {
+  const config = LEVEL_CONFIGS[currentLevelId];
+  document.querySelector("#mission-score").textContent = missionScore.toLocaleString();
+  document.querySelector("#mission-combo").textContent = `×${combo}`;
+  document.querySelector("#pulse-accuracy").textContent = pulseAttempts
+    ? `${Math.round((accuratePulseAttempts / pulseAttempts) * 100)}%`
+    : "—";
+  document.querySelector("#pulse-accuracy-count").textContent = `${accuratePulseAttempts} / ${pulseAttempts} IN WINDOW`;
+  const reward = document.querySelector("#completion-reward");
+  reward.textContent = completionRewardEarned
+    ? `EARNED +${config.completionReward.toLocaleString()}`
+    : `CLEAR +${config.completionReward.toLocaleString()}`;
+  reward.classList.toggle("reward-earned", completionRewardEarned);
+}
+
+function trackPulseAccuracy(timing) {
+  pulseAttempts += 1;
+  if (timing.rating === "PERFECT" || timing.rating === "GOOD") accuratePulseAttempts += 1;
+}
+
+function awardTimingScore(timing, streak) {
+  const basePoints = timing.rating === "PERFECT" ? 100 : 60;
+  const comboBonus = Math.min(Math.max(0, streak - 1), 10) * 20;
+  const points = basePoints + comboBonus;
+  missionScore += points;
+  return points;
 }
 
 function setSurgePhase(active) {
@@ -330,6 +365,10 @@ function resetLevelState(levelId) {
   phase = "player";
   gameOver = false;
   energy = config.energy;
+  missionScore = 0;
+  pulseAttempts = 0;
+  accuratePulseAttempts = 0;
+  completionRewardEarned = false;
   combo = 0;
   bestCombo = 0;
   lastTiming = null;
@@ -703,7 +742,8 @@ function activateNode(id) {
   if (firstActivation) {
     node.active = true;
     energy += 25;
-    addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed to fleet.");
+    missionScore += 25;
+    addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed; +25 score.");
   }
   if (firstActivation) node.activatedAt = now;
   if (pulseReady) {
@@ -715,7 +755,11 @@ function activateNode(id) {
         stunnedCount += 1;
       }
     }
-    addEvent(`${node.id} magnetic pulse discharged.`, "", stunnedCount ? `${stunnedCount} nearby hostile${stunnedCount === 1 ? "" : "s"} stunned until the hostile phase.` : "No hostiles in pulse radius.");
+    const pulseScore = stunnedCount * 40;
+    missionScore += pulseScore;
+    addEvent(`${node.id} magnetic pulse discharged.`, "", stunnedCount
+      ? `${stunnedCount} nearby hostile${stunnedCount === 1 ? "" : "s"} stunned; +${pulseScore} score.`
+      : "No hostiles in pulse radius.");
   } else {
     addEvent(`${node.id} pin signal routed.`, "", `Magnetic coil cooling for ${node.cooldownTurns} turn${node.cooldownTurns === 1 ? "" : "s"}.`);
   }
@@ -727,7 +771,8 @@ function activateNode(id) {
   if (gate && !gate.unlocked) {
     registerPin(gate, node.id, now);
   } else {
-    showToast(`${node.id} ${firstActivation ? "ONLINE — +25 ENERGY" : "SOLENOID PULSED"} · ${pulseResult}`);
+    const scoreText = firstActivation || (pulseReady && stunnedCount) ? ` · +${(firstActivation ? 25 : 0) + (pulseReady ? stunnedCount * 40 : 0)} SCORE` : "";
+    showToast(`${node.id} ${firstActivation ? "ONLINE — +25 ENERGY" : "SOLENOID PULSED"} · ${pulseResult}${scoreText}`);
   }
   updateInterface();
 }
@@ -745,6 +790,7 @@ function sendLinkedSignal(nodeId, now) {
 
 function registerPin(gate, nodeId, now) {
   const timing = getBeatTiming(gate, now);
+  trackPulseAccuracy(timing);
   const steps = gatePinSteps(gate);
   const expected = steps[gate.progress];
   if (Array.isArray(expected)) return registerSynchronizedPin(gate, expected, nodeId, timing, now);
@@ -778,10 +824,11 @@ function registerPin(gate, nodeId, now) {
     gate.progress = restarted ? 1 : 0;
     gate.syncInput = null;
     combo = restarted ? 1 : 0;
+    const scoreAward = restarted ? awardTimingScore(timing, combo) : null;
     bestCombo = Math.max(bestCombo, combo);
     lastTiming = { label: restarted ? `${timing.rating} — RESTART ×1` : "WRONG PIN — COMBO RESET", at: now };
-    addEvent(restarted ? `${gate.id} sequence restarted.` : `${gate.id} rejected ${nodeId}.`, restarted ? "" : "enemy", restarted ? `${nodeId} accepted as pin 1.` : "Pin sequence and combo reset.");
-    showToast(restarted ? `${timing.rating} — SEQUENCE RESTARTED ×1` : "WRONG PIN — SEQUENCE AND COMBO RESET");
+    addEvent(restarted ? `${gate.id} sequence restarted.` : `${gate.id} rejected ${nodeId}.`, restarted ? "" : "enemy", restarted ? `${nodeId} accepted as pin 1. +${scoreAward} score.` : "Pin sequence and combo reset.");
+    showToast(restarted ? `${timing.rating} — SEQUENCE RESTARTED ×1 · +${scoreAward} SCORE` : "WRONG PIN — SEQUENCE AND COMBO RESET");
     return;
   }
 
@@ -838,10 +885,11 @@ function registerSynchronizedPin(gate, pair, nodeId, timing, now) {
     gate.lastInputBeat = timing.beatIndex;
     combo += 1;
     bestCombo = Math.max(bestCombo, combo);
+    const scoreAward = awardTimingScore(timing, combo);
     const nextNodeId = pair.find((id) => id !== nodeId);
     lastTiming = { label: "SYNC 1/2 — HIT OTHER NODE", at: now };
-    addEvent(`${gate.id} first linked pin accepted.`, "", `${nodeId} held — ${nextNodeId} must hit this beat.`);
-    showToast(`SYNC 1/2 — HIT ${nextNodeId} ON THIS BEAT`);
+    addEvent(`${gate.id} first linked pin accepted.`, "", `${nodeId} held — ${nextNodeId} must hit this beat. +${scoreAward} score.`);
+    showToast(`SYNC 1/2 — HIT ${nextNodeId} · +${scoreAward} SCORE`);
     return;
   }
 
@@ -854,20 +902,21 @@ function completePinStep(gate, nodeLabel, timing, now, synchronized = false) {
   gate.progress += 1;
   combo += 1;
   bestCombo = Math.max(bestCombo, combo);
+  const scoreAward = awardTimingScore(timing, combo);
   lastTiming = { label: `${timing.rating}${synchronized ? " SYNC" : " HIT"} — COMBO ×${combo}`, at: now };
   const steps = gatePinSteps(gate);
   if (gate.progress === steps.length) {
     gate.unlocked = true;
     gate.unlockedAt = now;
     obstacles.delete(`${gate.x},${gate.y}`);
-    addEvent(`${gate.id} pin lock released.`, "", `${timing.rating}${synchronized ? " synchronized" : ""} combo ×${combo}. Aqueduct passage unlocked.`);
-    showToast(synchronized ? `${gate.id} SYNCHRONIZED — COMBO ×${combo}!` : `${gate.id} UNLOCKED — COMBO ×${combo}!`);
+    addEvent(`${gate.id} pin lock released.`, "", `${timing.rating}${synchronized ? " synchronized" : ""} combo ×${combo}. +${scoreAward} score. Aqueduct passage unlocked.`);
+    showToast(synchronized ? `${gate.id} SYNCHRONIZED — +${scoreAward} SCORE!` : `${gate.id} UNLOCKED — +${scoreAward} SCORE!`);
     const nextGate = LOCK_GATES.find((item) => !item.unlocked && !item.optional);
     selectedGateId = nextGate?.id ?? gate.id;
     if (nextGate) nextGate.rhythmOrigin = now;
   } else {
-    addEvent(`${nodeLabel} pin accepted.`, "", `${timing.rating} — combo ×${combo}. ${gate.progress} / ${steps.length} pins.`);
-    showToast(`${timing.rating} — COMBO ×${combo} · ${gate.progress} / ${steps.length}`);
+    addEvent(`${nodeLabel} pin accepted.`, "", `${timing.rating} — combo ×${combo}. +${scoreAward} score. ${gate.progress} / ${steps.length} pins.`);
+    showToast(`${timing.rating} — COMBO ×${combo} · +${scoreAward} SCORE`);
   }
 }
 
@@ -899,14 +948,18 @@ function updateInterface() {
 
   if (!gameOver && controlled === RELAYS.length) {
     gameOver = true;
-    showToast("MISSION COMPLETE — BOTH RELAYS SECURED");
-    addEvent("All signal relays secured.", "", "Mission complete.");
+    completionRewardEarned = true;
+    const reward = LEVEL_CONFIGS[currentLevelId].completionReward;
+    missionScore += reward;
+    showToast(`MISSION COMPLETE — +${reward.toLocaleString()} SCORE BONUS`);
+    addEvent("All signal relays secured.", "", `Mission complete. +${reward.toLocaleString()} completion reward.`);
   }
   if (!gameOver && players.length === 0) {
     gameOver = true;
     addEvent("Task force destroyed.", "enemy", "Mission failed.");
     showToast("MISSION FAILED — TASK FORCE LOST");
   }
+  updateScoreDisplay();
 
   document.querySelector("#turn-label").textContent = gameOver
     ? controlled === RELAYS.length ? "MISSION COMPLETE" : "MISSION FAILED"
@@ -1560,7 +1613,10 @@ function captureRelays() {
     const occupant = shipAt(relay.x, relay.y);
     if (occupant && relay.owner !== occupant.side) {
       relay.owner = occupant.side;
-      if (relay.owner === "player") addEvent("Signal relay secured.", "", "Friendly control established.");
+      if (relay.owner === "player") {
+        missionScore += 200;
+        addEvent("Signal relay secured.", "", "Friendly control established; +200 score.");
+      }
       if (relay.owner === "enemy") addEvent("Signal relay lost.", "enemy", "Hostile control established.");
     }
   }
@@ -1738,12 +1794,14 @@ function attack(attacker, target) {
   target.hp = Math.max(0, target.hp - 1);
   attacker.attacked = true;
   energy = Math.max(0, energy - 10);
-  addEvent(`${attacker.name} hit ${target.name}.`, target.hp === 0 ? "" : "enemy", target.hp === 0 ? "Hostile neutralized." : `${target.hp} hull remaining.`);
+  const scoreReward = target.hp === 0 ? 150 : 50;
+  missionScore += scoreReward;
+  addEvent(`${attacker.name} hit ${target.name}.`, target.hp === 0 ? "" : "enemy", target.hp === 0 ? `Hostile neutralized; +${scoreReward} score.` : `${target.hp} hull remaining; +${scoreReward} score.`);
   if (target.hp === 0) {
-    showToast(`${target.name} neutralized.`);
+    showToast(`${target.name} neutralized · +${scoreReward} SCORE`);
     if (selectedId === target.id) selectedId = livingUnits("player")[0]?.id ?? null;
   } else {
-    showToast(`${target.name} hit — ${target.hp} hull remaining.`);
+    showToast(`${target.name} hit — ${target.hp} hull remaining · +${scoreReward} SCORE`);
   }
   updateInterface();
 }

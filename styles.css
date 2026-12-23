@@ -139,6 +139,17 @@ body[data-level="deluge"] .mission-icon { color: #f18be5; }
 .heading-count { color: #8b95a6; font-size: 8px; letter-spacing: .7px; }
 .fleet-list { padding: 7px; display: grid; gap: 4px; }
 .fleet-card { width: 100%; min-height: 66px; padding: 9px 9px; display: grid; grid-template-columns: 35px 1fr auto; align-items: center; gap: 9px; text-align: left; border: 1px solid transparent; background: transparent; cursor: pointer; transition: background .15s, border-color .15s; }
+.score-card { margin: 0 12px 8px; padding: 9px 10px 7px; border: 1px solid #293943; background: linear-gradient(120deg, #101c20, #10151d 74%); }
+.score-card-heading { display: flex; align-items: center; justify-content: space-between; color: #788b95; font: 7px var(--mono); letter-spacing: 1px; }
+.score-card-heading strong { color: #d7eff0; font: 600 21px/1 var(--display); letter-spacing: .7px; }
+.score-card-reward { margin-top: 3px; color: #a4d5b9; font: 7px var(--mono); letter-spacing: .75px; }
+.score-card-reward.reward-earned { color: #95f2d1; text-shadow: 0 0 8px #95f2d151; }
+.score-card-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 8px; padding-top: 7px; border-top: 1px solid #26323a; }
+.score-card-stats > div { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+.score-card-stats span, .pulse-accuracy-count { color: #778591; font: 7px var(--mono); letter-spacing: .55px; white-space: nowrap; }
+.score-card-stats b { color: #b7dadd; font: 500 10px var(--mono); }
+.score-card-stats > div:last-child b { color: #a4dfbd; }
+.pulse-accuracy-count { display: block; margin-top: 5px; color: #566875; font-size: 6px; text-align: right; }
 .fleet-card:hover { background: #151c28; }
 .fleet-card.selected { border-color: #2a5056; background: linear-gradient(100deg, #122126, #111722); }
 .fleet-card.destroyed { opacity: .38; cursor: default; }
