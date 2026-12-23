@@ -1,14 +1,18 @@
 const COLS = 12;
 const ROWS = 8;
 const RELAYS = [{ x: 5, y: 2, owner: null }, { x: 7, y: 5, owner: null }];
-const LOCK_GATES = new Set(["4,1", "7,4", "8,3"]);
+const LOCK_GATES = [
+  { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-03"], progress: 0, unlocked: false, unlockedAt: 0 },
+  { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-01"], progress: 0, unlocked: false, unlockedAt: 0 },
+  { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], progress: 0, unlocked: false, unlockedAt: 0 },
+];
 const FLOW_NODES = [
   { id: "SOL-01", x: 2, y: 3, active: false, activatedAt: 0 },
   { id: "SOL-02", x: 5, y: 4, active: false, activatedAt: 0 },
   { id: "SOL-03", x: 9, y: 4, active: false, activatedAt: 0 },
   { id: "SOL-04", x: 10, y: 6, active: false, activatedAt: 0 },
 ];
-const obstacles = new Set(["4,1", "4,5", "5,5", "6,1", "7,4", "8,3", "9,6", "2,6"]);
+const obstacles = new Set(["4,5", "5,5", "6,1", "9,6", "2,6", ...LOCK_GATES.map((gate) => `${gate.x},${gate.y}`)]);
 const units = [
   { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "◇" },
   { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "△" },
@@ -21,12 +25,14 @@ const units = [
 const canvas = document.querySelector("#battle-map");
 const ctx = canvas.getContext("2d");
 const nodeControls = document.querySelector("#map-node-controls");
+const gateControls = document.querySelector("#map-gate-controls");
 const selectedShip = document.querySelector("#selected-ship");
 const fleetList = document.querySelector("#fleet-list");
 const eventList = document.querySelector("#event-list");
 const modeLabel = document.querySelector("#mode-label");
 const coordsLabel = document.querySelector("#cursor-coords");
 let selectedId = "aegis";
+let selectedGateId = "LOCK-01";
 let mode = "move";
 let turn = 1;
 let phase = "player";
@@ -44,6 +50,7 @@ const livingUnits = (side) => units.filter((unit) => unit.side === side && unit.
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const shipAt = (x, y) => units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y);
 const relayAt = (x, y) => RELAYS.find((relay) => relay.x === x && relay.y === y);
+const selectedGate = () => LOCK_GATES.find((gate) => gate.id === selectedGateId);
 
 function addEvent(message, type = "", detail = "") {
   const item = document.createElement("div");
@@ -80,6 +87,7 @@ function createNodeControls() {
 function updateNodeControls() {
   const activeNodes = FLOW_NODES.filter((node) => node.active).length;
   document.querySelector("#active-node-count").textContent = `${activeNodes} / ${FLOW_NODES.length}`;
+  const gate = selectedGate();
   for (const node of FLOW_NODES) {
     const button = nodeControls.querySelector(`[data-node="${node.id}"]`);
     if (!button) continue;
@@ -87,23 +95,119 @@ function updateNodeControls() {
     button.style.top = `${((mapY + (node.y + .5) * cellSize) / canvas.clientHeight) * 100}%`;
     button.disabled = phase !== "player" || gameOver;
     button.setAttribute("aria-pressed", String(node.active));
-    button.setAttribute("aria-label", `${node.id} solenoid node, ${node.active ? "active" : "inactive"}${node.active ? "." : ". Activate to route 25 energy to the fleet."}`);
-    button.title = node.active ? `${node.id} online` : `Activate ${node.id} — route +25 energy`;
+    button.setAttribute("aria-label", `${node.id} solenoid node, ${node.active ? "active" : "inactive"}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${node.active ? "." : ". First activation routes 25 energy to the fleet."}`);
+    button.title = `${node.id}${gate && !gate.unlocked ? ` — pin for ${gate.id}` : ""}${node.active ? " — online" : " — activate for +25 energy"}`;
   }
+}
+
+function createGateControls() {
+  for (const gate of LOCK_GATES) {
+    const button = document.createElement("button");
+    button.className = "map-gate-target";
+    button.type = "button";
+    button.dataset.gate = gate.id;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      handleGateTarget(gate.id);
+    });
+    gateControls.append(button);
+  }
+  updateGateControls();
+}
+
+function updateGateControls() {
+  const unlockedCount = LOCK_GATES.filter((gate) => gate.unlocked).length;
+  document.querySelector("#open-gate-count").textContent = `${unlockedCount} / ${LOCK_GATES.length} OPEN`;
+  const gate = selectedGate();
+  const sequence = document.querySelector("#gate-sequence");
+  if (!gate) {
+    document.querySelector("#selected-gate-label").textContent = "ALL CLEAR";
+    sequence.textContent = "ALL PIN LOCKS RELEASED";
+    return;
+  }
+
+  document.querySelector("#selected-gate-label").textContent = gate.id;
+  const state = gate.unlocked
+    ? "OPEN — AQUEDUCT PASSAGE CLEAR"
+    : `PIN ORDER ${gate.sequence.map((id, index) => `<b class="${index < gate.progress ? "pin-accepted" : ""}">${id}</b>`).join('<i class="pin-arrow">›</i>')}`;
+  sequence.innerHTML = `<span>${state}</span>${!gate.unlocked ? `<small>${gate.progress} / ${gate.sequence.length} PINS</small>` : ""}`;
+  for (const item of LOCK_GATES) {
+    const button = gateControls.querySelector(`[data-gate="${item.id}"]`);
+    if (!button) continue;
+    button.style.left = `${((mapX + (item.x + .5) * cellSize) / canvas.clientWidth) * 100}%`;
+    button.style.top = `${((mapY + (item.y + .5) * cellSize) / canvas.clientHeight) * 100}%`;
+    button.hidden = item.unlocked;
+    button.disabled = phase !== "player" || gameOver;
+    button.setAttribute("aria-pressed", String(item.id === selectedGateId));
+    button.setAttribute("aria-label", `${item.id}, ${item.unlocked ? "open" : "closed"}${item.id === selectedGateId ? ", selected" : ". Select to view its solenoid pin order."}`);
+    button.title = `${item.id} — ${item.unlocked ? "open" : "select pin sequence"}`;
+  }
+}
+
+function selectGate(id) {
+  const gate = LOCK_GATES.find((item) => item.id === id);
+  if (!gate) return;
+  selectedGateId = gate.id;
+  updateGateControls();
+  updateNodeControls();
+  drawMap();
+  showToast(gate.unlocked ? `${gate.id} is open — passage clear.` : `${gate.id} selected — enter its pin sequence.`);
 }
 
 function activateNode(id) {
   const node = FLOW_NODES.find((item) => item.id === id);
   if (!node) return;
   if (phase !== "player" || gameOver) return showToast("Solenoid nodes can only be activated on your turn.");
-  if (node.active) return showToast(`${node.id} is already online.`);
 
-  node.active = true;
+  const firstActivation = !node.active;
+  if (firstActivation) {
+    node.active = true;
+    energy += 25;
+    addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed to fleet.");
+  }
   node.activatedAt = performance.now();
-  energy += 25;
-  addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed to fleet.");
-  showToast(`${node.id} ONLINE — +25 ENERGY`);
+  const gate = selectedGate();
+  if (gate && !gate.unlocked) {
+    if (gate.sequence[gate.progress] === node.id) {
+      gate.progress += 1;
+      if (gate.progress === gate.sequence.length) {
+        gate.unlocked = true;
+        gate.unlockedAt = performance.now();
+        gate.progress = gate.sequence.length;
+        obstacles.delete(`${gate.x},${gate.y}`);
+        addEvent(`${gate.id} pin lock released.`, "", "Aqueduct passage unlocked.");
+        showToast(`${gate.id} UNLOCKED — AQUEDUCT FLOW RESTORED`);
+        selectedGateId = LOCK_GATES.find((item) => !item.unlocked)?.id ?? gate.id;
+      } else {
+        addEvent(`${node.id} pin accepted.`, "", `${gate.progress} / ${gate.sequence.length} pins.`);
+        showToast(`${node.id} ACCEPTED — ${gate.progress} / ${gate.sequence.length} PINS`);
+      }
+    } else {
+      const restarted = node.id === gate.sequence[0];
+      gate.progress = restarted ? 1 : 0;
+      addEvent(restarted ? `${gate.id} sequence restarted.` : `${gate.id} rejected ${node.id}.`, restarted ? "" : "enemy", restarted ? `${node.id} accepted as pin 1.` : "Pin sequence reset.");
+      showToast(restarted ? `SEQUENCE RESTARTED — ${node.id} ACCEPTED` : `INCORRECT PIN — ${gate.id} SEQUENCE RESET`);
+    }
+  } else {
+    showToast(firstActivation ? `${node.id} ONLINE — +25 ENERGY` : `${node.id} SOLENOID PULSED`);
+  }
   updateInterface();
+}
+
+function handleGateTarget(id) {
+  const gate = LOCK_GATES.find((item) => item.id === id);
+  if (!gate) return;
+  const occupant = shipAt(gate.x, gate.y);
+  if (occupant?.side === "player") {
+    selectedId = occupant.id;
+    updateInterface();
+    return;
+  }
+  if (occupant?.side === "enemy" && mode === "attack") {
+    const attacker = selectedUnit();
+    if (attacker) return attack(attacker, occupant);
+  }
+  selectGate(id);
 }
 
 function healthPips(unit) {
@@ -151,6 +255,7 @@ function updateInterface() {
     showToast("MISSION FAILED — TASK FORCE LOST");
   }
   updateNodeControls();
+  updateGateControls();
   drawMap();
 }
 
@@ -165,6 +270,7 @@ function resizeCanvas() {
   mapX = (rect.width - cellSize * COLS) / 2;
   mapY = (rect.height - cellSize * ROWS) / 2;
   updateNodeControls();
+  updateGateControls();
   drawMap();
 }
 
@@ -214,7 +320,8 @@ function drawMap(time = animationTime) {
       const py = mapY + y * cellSize;
       const key = `${x},${y}`;
       const isObstacle = obstacles.has(key);
-      if (LOCK_GATES.has(key)) drawLockGate(px, py, time);
+      const gate = LOCK_GATES.find((item) => item.x === x && item.y === y);
+      if (gate) drawLockGate(px, py, gate, time, gate.id === selectedGateId);
       else if (isObstacle) drawAsteroid(px, py);
       if (reachable.has(key)) {
         ctx.fillStyle = "rgba(76, 201, 191, .11)";
@@ -303,36 +410,56 @@ function drawWaterways(time) {
   }
 }
 
-function drawLockGate(px, py, time) {
+function drawLockGate(px, py, gate, time, selected) {
   const inset = cellSize * .19;
-  const pulse = .7 + Math.sin(time / 190) * .18;
+  const openProgress = gate.unlocked ? (reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (time - gate.unlockedAt) / 650))) : 0;
+  const color = gate.unlocked ? "#72ffd4" : "#ff63cb";
+  const pulse = .68 + Math.sin(time / 190) * .2;
   ctx.save();
-  ctx.fillStyle = "rgba(30, 13, 30, .94)";
-  ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
-  ctx.shadowColor = "#ff55c8";
+  if (!gate.unlocked) {
+    ctx.fillStyle = "rgba(30, 13, 30, .94)";
+    ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+  } else {
+    ctx.fillStyle = "rgba(34, 112, 100, .12)";
+    ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+  }
+  ctx.shadowColor = color;
   ctx.shadowBlur = cellSize * .28;
-  ctx.strokeStyle = `rgba(255, 105, 210, ${pulse})`;
+  ctx.strokeStyle = gate.unlocked ? `${color}ce` : `rgba(255, 105, 210, ${selected ? Math.min(1, pulse + .15) : pulse})`;
   ctx.lineWidth = Math.max(1, cellSize * .035);
   ctx.strokeRect(px + inset, py + inset, cellSize - inset * 2, cellSize - inset * 2);
-  ctx.beginPath();
-  ctx.moveTo(px + inset, py + cellSize * .35);
-  ctx.lineTo(px + cellSize - inset, py + cellSize * .35);
-  ctx.moveTo(px + inset, py + cellSize * .65);
-  ctx.lineTo(px + cellSize - inset, py + cellSize * .65);
-  ctx.stroke();
-  ctx.shadowBlur = cellSize * .2;
   for (let bar = 0; bar < 3; bar++) {
-    const x = px + cellSize * (.38 + bar * .12);
+    const centerOffset = bar - 1;
+    const x = px + cellSize * (.38 + bar * .12) + centerOffset * openProgress * cellSize * .24;
     ctx.beginPath();
-    ctx.moveTo(x, py + cellSize * .39);
-    ctx.lineTo(x, py + cellSize * .61);
+    ctx.moveTo(x, py + cellSize * .36);
+    ctx.lineTo(x, py + cellSize * .64);
     ctx.stroke();
   }
+  ctx.shadowBlur = cellSize * .2;
+  for (let pin = 0; pin < gate.sequence.length; pin++) {
+    ctx.fillStyle = gate.unlocked || pin < gate.progress ? color : "#57324f";
+    ctx.beginPath();
+    ctx.arc(px + cellSize * (.5 + (pin - (gate.sequence.length - 1) / 2) * .13), py + cellSize * .22, Math.max(1, cellSize * .035), 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "#ffe0f3";
+  ctx.fillStyle = gate.unlocked ? "#d4fff1" : "#ffe0f3";
   ctx.beginPath();
-  ctx.arc(px + cellSize / 2, py + cellSize / 2, Math.max(1.4, cellSize * .035), 0, Math.PI * 2);
+  ctx.arc(px + cellSize / 2, py + cellSize * .78, Math.max(1.4, cellSize * .035), 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = gate.unlocked ? color : "#ffc3ed";
+  ctx.font = `${Math.max(6, cellSize * .095)}px "DM Mono", monospace`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(gate.id.slice(-2), px + cellSize / 2, py + cellSize * .85);
+  if (gate.unlocked && gate.unlockedAt && time >= gate.unlockedAt && time - gate.unlockedAt < 1000) {
+    const progress = (time - gate.unlockedAt) / 1000;
+    ctx.globalAlpha = 1 - progress;
+    ctx.strokeStyle = "#8fffe0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + inset * (1 - progress), py + inset * (1 - progress), cellSize - inset * 2 * (1 - progress), cellSize - inset * 2 * (1 - progress));
+  }
   ctx.restore();
 }
 
@@ -532,6 +659,8 @@ function handleMapClick(event) {
     updateInterface();
     return;
   }
+  const gate = LOCK_GATES.find((item) => item.x === x && item.y === y);
+  if (gate && !gate.unlocked && !occupant) return selectGate(gate.id);
   const clickedNode = FLOW_NODES.find((node) => {
     const nodeX = mapX + (node.x + .5) * cellSize;
     const nodeY = mapY + (node.y + .5) * cellSize;
@@ -673,6 +802,7 @@ new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 window.addEventListener("resize", resizeCanvas);
 
 createNodeControls();
+createGateControls();
 addEvent("Task force deployed.", "", "Awaiting your orders.");
 addEvent("Enemy signatures detected.", "enemy", "Three hostile ships.");
 updateInterface();

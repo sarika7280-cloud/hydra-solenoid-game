@@ -47,7 +47,16 @@
 
         <section class="battlefield" aria-label="Tactical battlefield">
           <div class="map-topline"><span><span class="map-live-dot"></span> LIVE TACTICAL FEED</span><span>BRAIDED REACH <span class="map-divider">/</span> 12 × 08</span><button class="map-expand" id="center-map" type="button" title="Center map" aria-label="Center map">⌖</button></div>
-          <div class="canvas-wrap"><canvas id="battle-map" aria-label="Braided aqueduct tactical map with flowing water channels, glowing nodes, and pink lock gates. Select ships, move on highlighted tiles, or activate solenoid nodes for energy."></canvas><div class="map-node-controls" id="map-node-controls" role="group" aria-label="Solenoid node controls"></div><div class="map-toast" id="map-toast" role="status" aria-live="polite"></div></div>
+          <div class="canvas-wrap">
+            <canvas id="battle-map" aria-label="Braided aqueduct tactical map with flowing water channels, glowing nodes, and pink pin-lock gates. Select a gate and activate its solenoid sequence to open it."></canvas>
+            <div class="map-node-controls" id="map-node-controls" role="group" aria-label="Solenoid node controls"></div>
+            <div class="map-gate-controls" id="map-gate-controls" role="group" aria-label="Pin-lock gate controls"></div>
+            <div class="pinlock-console" aria-live="polite">
+              <div class="pinlock-heading"><span class="pinlock-led"></span><span>PIN LOCK <b id="selected-gate-label">LOCK-01</b></span><strong id="open-gate-count">0 / 3 OPEN</strong></div>
+              <div class="pinlock-sequence" id="gate-sequence"></div>
+            </div>
+            <div class="map-toast" id="map-toast" role="status" aria-live="polite"></div>
+          </div>
           <div class="map-bottomline"><span>◈ <span id="mode-label">MOVE MODE</span></span><span class="map-legend"><span><i class="legend-dot channel"></i>FLOW</span><span><i class="legend-dot node"></i>NODES <b id="active-node-count">0 / 4</b></span><span><i class="legend-dot lock"></i>LOCK GATES</span></span><span id="cursor-coords">GRID —</span></div>
         </section>
 
