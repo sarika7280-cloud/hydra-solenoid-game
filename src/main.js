@@ -1053,8 +1053,11 @@ function drawMap(time = animationTime) {
 
 function drawWaterways(time, palette) {
   const centerY = mapY + ROWS * cellSize / 2;
-  const amplitude = cellSize * 1.85;
-  for (const phase of [-Math.PI / 3, Math.PI / 3, Math.PI]) {
+  const phases = [-Math.PI / 3, Math.PI / 3, Math.PI];
+  for (let lane = 0; lane < phases.length; lane++) {
+    const phase = phases[lane];
+    const swell = (Math.sin(time / 1250 + lane * 1.8) + 1) / 2;
+    const amplitude = cellSize * (1.55 + swell * .6);
     const path = new Path2D();
     const steps = COLS * 10;
     for (let step = 0; step <= steps; step++) {
@@ -1064,12 +1067,39 @@ function drawWaterways(time, palette) {
       if (step === 0) path.moveTo(x, y);
       else path.lineTo(x, y);
     }
-    drawFlowChannel(path, time, palette, 1, 1);
+    drawFlowChannel(path, time, palette, .86 + swell * .28, 1);
+    drawFlowParticles(time, palette, phase, amplitude, centerY, lane);
   }
 }
 
+function drawFlowParticles(time, palette, phase, amplitude, centerY, lane) {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let index = 0; index < 7; index++) {
+    const progress = (time / (5200 + lane * 350) + index / 7 + lane * .17) % 1;
+    const x = mapX + progress * COLS * cellSize;
+    const y = centerY + Math.sin(progress * Math.PI + phase) * amplitude;
+    const shimmer = .35 + (Math.sin(time / 155 + index * 2.1 + lane) + 1) * .28;
+    const radius = cellSize * (.022 + shimmer * .012);
+    ctx.globalAlpha = shimmer;
+    ctx.fillStyle = palette.waterShine;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = palette.waterShine;
+    ctx.lineWidth = Math.max(.7, cellSize * .018);
+    ctx.beginPath();
+    ctx.moveTo(x - cellSize * .18, y);
+    ctx.lineTo(x - radius, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawAlternatePaths(time, palette) {
-  for (const branch of LEVEL_CONFIGS[currentLevelId].alternatePaths ?? []) {
+  const branches = LEVEL_CONFIGS[currentLevelId].alternatePaths ?? [];
+  for (let index = 0; index < branches.length; index++) {
+    const branch = branches[index];
     const points = branch.points.map(([x, y]) => ({ x: mapX + x * cellSize, y: mapY + y * cellSize }));
     const path = new Path2D();
     path.moveTo(points[0].x, points[0].y);
@@ -1088,7 +1118,8 @@ function drawAlternatePaths(time, palette) {
       );
     }
     const gate = LOCK_GATES.find((item) => item.id === branch.gateId);
-    drawFlowChannel(path, time, palette, .62, gate?.unlocked ? .95 : .3);
+    const swell = (Math.sin(time / 1250 + index * 1.8 + 1.4) + 1) / 2;
+    drawFlowChannel(path, time, palette, .62 * (.86 + swell * .28), gate?.unlocked ? .95 : .3);
   }
 }
 

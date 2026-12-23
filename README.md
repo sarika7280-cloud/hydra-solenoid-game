@@ -1,6 +1,6 @@
 # Hydra Solenoid
 
-A futuristic, turn-based tactical strategy game built with vanilla HTML, CSS, JavaScript, and Canvas. Command your fleet through a braided aqueduct map with animated water channels, glowing relay nodes, movement-blocking pink lock gates, and silted floodgates.
+A futuristic, turn-based tactical strategy game built with vanilla HTML, CSS, JavaScript, and Canvas. Command your fleet through a braided aqueduct map with flowing channels that pulse through slow expansion and contraction cycles, shimmering current highlights, glowing relay nodes, movement-blocking pink lock gates, and silted floodgates.
 
 ## Run locally
 
