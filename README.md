@@ -10,8 +10,9 @@ Open `index.html` in a modern browser. No build step, package install, or server
 
 - **Beginner — The Quiet Crossing:** a calm, enemy- and EMP-free aqueduct with two silted floodgates, three short pin codes, slow forgiving beats, and an interactive guide. Use **Next Hint** to cycle tips; the guide advances as gates open and relays are captured.
 - **Tactical — The Last Signal:** the original mission with hostile ships, four silted floodgates, linked solenoid circuitry, two optional branch routes, and periodic EMP interference. Its lower bypass has a synchronized gate that requires two linked nodes within one beat window; the relay objective is unchanged.
+- **Deluge — The Drowned Circuit:** a harder mission with four hostile ships, six linked solenoids, five gates, three active floodgates, and EMP discharges every three turns. Floodgates warn one turn before surging; active tiles block movement and deal one hull damage to ships caught there. Surges alternate with warning turns.
 
-Switching levels restarts the current mission.
+Switching levels restarts the current mission. Tactical retains its four-turn EMP cadence, optional routes, and synchronized lock.
 
 ## Project structure
 
@@ -36,7 +37,8 @@ hydra-solenoid/
 - The solenoid network links nodes in both levels; pulsing a node sends a visible signal along its links to active neighbors.
 - In Tactical, the two side-channel bypasses are optional; opening their locks clears those grid tiles but is not required to capture both relays. The synchronized bypass requires both displayed nodes to hit during the same beat window.
 - In Tactical, an EMP warning appears one turn before each four-turn discharge. It disables the most recently used solenoid for two turns; watch the highlighted node and its EMP cooldown badge.
-- In Beginner, follow the guide beside your fleet and use **Next Hint** for another tip. The level selector switches between training and the full tactical mission.
+- In Deluge, marked floodgate tiles are safe during their warning turn. Move ships off them before the next turn, when the surge blocks the tiles and damages any ships still caught there. The most recently used solenoid is also targeted by an EMP every three turns.
+- In Beginner, follow the guide beside your fleet and use **Next Hint** for another tip. The level selector offers training, the original Tactical mission, and the Deluge challenge.
 - End your turn to let the hostile fleet move and attack.
 - Capture both signal relays to complete the mission.
 - Keyboard shortcuts: **M** Move, **A** Attack, **G** Guard, **Enter** End turn.

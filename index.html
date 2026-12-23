@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080a12">
-    <meta name="description" content="Explore a guided beginner aqueduct or command your fleet through the full futuristic tactical mission.">
+    <meta name="description" content="Explore a guided beginner aqueduct, command the tactical mission, or face timed EMP and floodgate hazards in the Deluge challenge.">
     <title>Hydra Solenoid — Tactical Command</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,6 +39,7 @@
           <div class="level-switch" role="group" aria-label="Choose a game level. Switching levels restarts the mission." title="Switching levels restarts the current mission.">
             <button class="level-button" id="beginner-level" type="button" data-level="beginner" aria-label="Beginner level" aria-pressed="true">BEGINNER</button>
             <button class="level-button" id="tactical-level" type="button" data-level="tactical" aria-label="Tactical level" aria-pressed="false">TACTICAL</button>
+            <button class="level-button" id="deluge-level" type="button" data-level="deluge" aria-label="Deluge challenge level" aria-pressed="false">DELUGE</button>
           </div>
           <button class="guide-toggle" id="guide-toggle" type="button" aria-pressed="true">HIDE GUIDE</button>
         </div>
@@ -76,7 +77,7 @@
             </div>
             <div class="map-toast" id="map-toast" role="status" aria-live="polite"></div>
           </div>
-          <div class="map-bottomline"><span>◈ <span id="mode-label">MOVE MODE</span></span><span class="map-legend"><span><i class="legend-dot channel"></i>FLOW</span><span><i class="legend-dot node"></i>NODES <b id="active-node-count">0 / 4</b></span><span><i class="legend-dot link"></i>LINKS</span><span><i class="legend-dot lock"></i>LOCK GATES</span><span><i class="legend-dot silt"></i>SILT</span></span><span id="cursor-coords">GRID —</span></div>
+          <div class="map-bottomline"><span>◈ <span id="mode-label">MOVE MODE</span></span><span class="map-legend"><span><i class="legend-dot channel"></i>FLOW</span><span><i class="legend-dot node"></i>NODES <b id="active-node-count">0 / 4</b></span><span><i class="legend-dot link"></i>LINKS</span><span><i class="legend-dot lock"></i>LOCK GATES</span><span><i class="legend-dot silt"></i>SILT</span></span><span class="surge-status" id="surge-status" aria-live="polite" hidden></span><span id="cursor-coords">GRID —</span></div>
         </section>
 
         <aside class="side-panel command-panel">

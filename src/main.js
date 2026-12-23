@@ -14,6 +14,17 @@ const NODE_LINKS = [
   ["SOL-03", "SOL-04"],
   ["SOL-04", "SOL-01"],
 ];
+const DELUGE_NODE_LAYOUT = [
+  ...NODE_LAYOUT,
+  { id: "SOL-05", x: 2, y: 1 },
+  { id: "SOL-06", x: 7, y: 2 },
+];
+const DELUGE_NODE_LINKS = [
+  ...NODE_LINKS,
+  ["SOL-05", "SOL-01"],
+  ["SOL-05", "SOL-06"],
+  ["SOL-06", "SOL-03"],
+];
 const SILT_GATE_LAYOUT = [
   { id: "SILT-01", x: 3, y: 5 },
   { id: "SILT-02", x: 5, y: 4 },
@@ -67,6 +78,7 @@ const LEVEL_CONFIGS = {
     bottomHint: "Follow linked nodes to optional bypasses; sync both pins on the same beat.",
     mapName: "BRAIDED REACH",
     energy: 120,
+    empInterval: EMP_INTERVAL,
     obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
     siltGates: SILT_GATE_LAYOUT,
     relays: RELAY_LAYOUT,
@@ -91,6 +103,47 @@ const LEVEL_CONFIGS = {
       ["Task force deployed.", "", "Awaiting your orders."],
       ["Enemy signatures detected.", "enemy", "Three hostile ships."],
       ["Solenoid network online.", "", "Optional bypasses include a synchronized dual-node lock."],
+    ],
+  },
+  deluge: {
+    operation: "OPERATION 043",
+    title: "THE DROWNED CIRCUIT",
+    mission: "Survive the surge",
+    description: "Secure both relays while cycling floodgates cut off routes and the EMP hunts your last-used solenoid.",
+    intel: "Four hostiles defend the relays. Six linked solenoids power five locks. Floodgates warn one turn before surging; active gates block movement and damage ships caught on their tiles. EMP discharges every three turns.",
+    sector: "V-10 / FLOOD BASIN",
+    threat: "CRITICAL",
+    bottomHint: "Clear marked floodgate tiles before each surge; watch EMP warnings.",
+    mapName: "DROWNED CIRCUIT",
+    energy: 120,
+    empInterval: 3,
+    obstacles: ["4,5", "5,5", "6,1", "9,6", "2,6"],
+    siltGates: SILT_GATE_LAYOUT,
+    surgeGates: [{ x: 3, y: 0 }, { x: 6, y: 3 }, { x: 8, y: 6 }],
+    relays: RELAY_LAYOUT,
+    nodes: DELUGE_NODE_LAYOUT,
+    nodeLinks: DELUGE_NODE_LINKS,
+    gates: [
+      { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-05", "SOL-03"], beatMs: 680 },
+      { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-06"], beatMs: 580 },
+      { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], beatMs: 520 },
+      { id: "LOCK-04", x: 6, y: 2, sequence: ["SOL-05", "SOL-06"], beatMs: 650, optional: true },
+      { id: "LOCK-05", x: 5, y: 6, sequence: [], syncPair: ["SOL-02", "SOL-03"], beatMs: 750, optional: true },
+    ],
+    alternatePaths: ALTERNATE_PATHS,
+    units: [
+      { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, glyph: "◇" },
+      { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, glyph: "△" },
+      { id: "nyx", name: "NYX", className: "SCOUT DESTROYER", side: "player", x: 2, y: 6, hp: 2, maxHp: 3, move: 3, glyph: "✧" },
+      { id: "warden", name: "WARDEN", className: "HOSTILE CRUISER", side: "enemy", x: 9, y: 1, hp: 3, maxHp: 3, move: 2, glyph: "◆" },
+      { id: "drone", name: "DRONE-7", className: "AUTONOMOUS HUNTER", side: "enemy", x: 10, y: 4, hp: 2, maxHp: 2, move: 2, glyph: "▽" },
+      { id: "sentinel", name: "SENTINEL", className: "SIEGE DESTROYER", side: "enemy", x: 9, y: 6, hp: 3, maxHp: 3, move: 2, glyph: "◈" },
+      { id: "breaker", name: "BREAKER", className: "FLOOD PATROL", side: "enemy", x: 11, y: 2, hp: 3, maxHp: 3, move: 2, glyph: "⬖" },
+    ],
+    events: [
+      ["Task force deployed.", "", "Floodgates are primed; clear marked tiles before the surge."],
+      ["Enemy signatures detected.", "enemy", "Four hostile ships."],
+      ["EMP interference detected.", "enemy", "Discharge cadence: every three turns."],
     ],
   },
 };
@@ -125,11 +178,27 @@ const LEVEL_PALETTES = {
     flowSpeed: 42,
     node: "#62e6f3",
   },
+  deluge: {
+    background: "#100b18",
+    star: "#f0a8e670",
+    faintStar: "#8a719c36",
+    tileA: "#1a1422",
+    tileB: "#17121f",
+    grid: "rgba(196, 126, 191, .14)",
+    waterEdge: "#160c24",
+    waterShadow: "#a83ee0",
+    water: ["#542477", "#9d3f9f", "#51246f"],
+    waterRipple: "rgba(223, 125, 216, .24)",
+    waterShine: "rgba(255, 190, 245, .76)",
+    flowSpeed: 30,
+    node: "#f18be5",
+  },
 };
 let currentLevelId = "beginner";
 const RELAYS = [];
 const LOCK_GATES = [];
 const SILT_GATES = [];
+const SURGE_GATES = [];
 const FLOW_NODES = [];
 const networkPulses = [];
 const obstacles = new Set();
@@ -177,6 +246,40 @@ const relayAt = (x, y) => RELAYS.find((relay) => relay.x === x && relay.y === y)
 const selectedGate = () => LOCK_GATES.find((gate) => gate.id === selectedGateId);
 const gatePinSteps = (gate) => [...gate.sequence, ...(gate.syncPair ? [gate.syncPair] : [])];
 const nodeIsSilted = (node) => SILT_GATES.some((gate) => gate.x === node.x && gate.y === node.y);
+const levelNodeLinks = () => LEVEL_CONFIGS[currentLevelId].nodeLinks ?? NODE_LINKS;
+
+function updateSurgeStatus() {
+  const status = document.querySelector("#surge-status");
+  if (!status) return;
+  status.hidden = SURGE_GATES.length === 0;
+  if (!SURGE_GATES.length) return;
+  const active = SURGE_GATES.some((gate) => gate.active);
+  status.textContent = active ? "FLOOD ACTIVE" : "SURGE NEXT TURN";
+  status.classList.toggle("surge-active", active);
+}
+
+function setSurgePhase(active) {
+  let enteringSurge = false;
+  for (const gate of SURGE_GATES) {
+    if (active && !gate.active) enteringSurge = true;
+    gate.active = active;
+    const key = `${gate.x},${gate.y}`;
+    if (active) obstacles.add(key);
+    else obstacles.delete(key);
+  }
+  updateSurgeStatus();
+  if (!enteringSurge) return;
+
+  addEvent("Floodgate surge active.", "enemy", "Marked tiles blocked; ships caught take 1 hull damage.");
+  for (const unit of units) {
+    if (unit.hp > 0 && SURGE_GATES.some((gate) => gate.x === unit.x && gate.y === unit.y)) {
+      unit.hp = Math.max(0, unit.hp - 1);
+      addEvent(`${unit.name} caught in the surge.`, unit.side === "enemy" ? "enemy" : "", unit.hp === 0 ? "Ship lost." : `${unit.hp} hull remaining.`);
+      if (unit.hp === 0 && selectedId === unit.id) selectedId = livingUnits("player").find((ship) => ship.id !== unit.id)?.id ?? null;
+    }
+  }
+  showToast("FLOODGATES SURGING — ROUTES BLOCKED");
+}
 
 function resetLevelState(levelId) {
   const config = LEVEL_CONFIGS[levelId];
@@ -195,6 +298,7 @@ function resetLevelState(levelId) {
     unlockedAt: 0,
   })));
   SILT_GATES.splice(0, SILT_GATES.length, ...config.siltGates.map((gate) => ({ ...gate })));
+  SURGE_GATES.splice(0, SURGE_GATES.length, ...(config.surgeGates ?? []).map((gate) => ({ ...gate, active: false })));
   FLOW_NODES.splice(0, FLOW_NODES.length, ...config.nodes.map((node) => ({
     ...node,
     active: false,
@@ -266,7 +370,9 @@ function updateLevelPresentation() {
   document.querySelector("#map-region-name").innerHTML = `${config.mapName} <span class="map-divider">/</span> 12 × 08`;
   canvas.setAttribute("aria-label", currentLevelId === "beginner"
     ? "Calm aqueduct training map with glowing, repositionable solenoid nodes, silted floodgates, and simple pin-lock gates."
-    : "Braided aqueduct tactical map with interconnected glowing nodes, two optional alternate aqueduct paths, silted floodgates, and a synchronized two-node gate challenge.");
+    : currentLevelId === "deluge"
+      ? "Deluge challenge map with six interconnected glowing solenoid nodes, hostile ships, silted floodgates, and timed flood surges that block and damage ships."
+      : "Braided aqueduct tactical map with interconnected glowing nodes, two optional alternate aqueduct paths, silted floodgates, and a synchronized two-node gate challenge.");
   document.querySelector(".pinlock-rhythm").setAttribute("aria-label", currentLevelId === "beginner"
     ? "Beginner rhythm meter with a slow beat and a generous timing window. Tap one correct solenoid pin on each beat."
     : "Tap one correct solenoid pin on each consecutive beat to build a combo.");
@@ -275,6 +381,7 @@ function updateLevelPresentation() {
   });
   document.querySelector("#intel-card").hidden = currentLevelId === "beginner";
   document.querySelector("#guide-toggle").hidden = currentLevelId !== "beginner";
+  updateSurgeStatus();
 }
 
 function nodePlacementIsOpen(node, x, y) {
@@ -379,6 +486,7 @@ function moveNodeByKey(nodeId, event) {
 }
 
 function createNodeControls() {
+  nodeControls.replaceChildren();
   for (const node of FLOW_NODES) {
     const button = document.createElement("button");
     button.className = "map-node-target";
@@ -618,7 +726,7 @@ function activateNode(id) {
 
 function sendLinkedSignal(nodeId, now) {
   networkPulses.splice(0, networkPulses.length, ...networkPulses.filter((pulse) => now - pulse.at < 700));
-  for (const [fromId, toId] of NODE_LINKS) {
+  for (const [fromId, toId] of levelNodeLinks()) {
     const linkedId = fromId === nodeId ? toId : toId === nodeId ? fromId : null;
     const linkedNode = FLOW_NODES.find((node) => node.id === linkedId);
     if (linkedNode?.active && linkedNode.empDisabledTurns === 0 && !nodeIsSilted(linkedNode)) {
@@ -893,9 +1001,11 @@ function drawMap(time = animationTime) {
       const isObstacle = obstacles.has(key);
       const gate = LOCK_GATES.find((item) => item.x === x && item.y === y);
       const siltGate = SILT_GATES.find((item) => item.x === x && item.y === y);
+      const surgeGate = SURGE_GATES.find((item) => item.x === x && item.y === y);
       if (gate) drawLockGate(px, py, gate, time, gate.id === selectedGateId);
       else if (siltGate) drawSiltedFloodgate(px, py, time);
       else if (isObstacle) drawAsteroid(px, py);
+      if (surgeGate) drawSurgeFloodgate(px, py, time, surgeGate.active);
       if (reachable.has(key)) {
         ctx.fillStyle = "rgba(76, 201, 191, .11)";
         ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
@@ -1017,7 +1127,7 @@ function drawFlowChannel(path, time, palette, widthScale, opacity) {
 
 function drawNodeLinks(time, palette) {
   networkPulses.splice(0, networkPulses.length, ...networkPulses.filter((pulse) => time - pulse.at < 700));
-  for (const [fromId, toId] of NODE_LINKS) {
+  for (const [fromId, toId] of levelNodeLinks()) {
     const from = FLOW_NODES.find((node) => node.id === fromId);
     const to = FLOW_NODES.find((node) => node.id === toId);
     if (!from || !to) continue;
@@ -1241,6 +1351,38 @@ function drawSiltedFloodgate(px, py, time) {
   ctx.restore();
 }
 
+function drawSurgeFloodgate(px, py, time, active) {
+  const inset = cellSize * .12;
+  const pulse = .68 + Math.sin(time / 180) * .2;
+  const color = active ? "#ff638d" : "#ffd16a";
+  ctx.save();
+  ctx.fillStyle = active ? "rgba(91, 20, 54, .82)" : "rgba(76, 57, 24, .72)";
+  ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+  ctx.shadowColor = color;
+  ctx.shadowBlur = cellSize * .2;
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = pulse;
+  ctx.lineWidth = Math.max(1.4, cellSize * .05);
+  ctx.strokeRect(px + inset, py + inset, cellSize - inset * 2, cellSize - inset * 2);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = active ? "#ff9bb4" : "#ffe5a0";
+  ctx.lineWidth = Math.max(1.5, cellSize * .06);
+  for (const fraction of [.35, .5, .65]) {
+    const barX = px + cellSize * fraction;
+    ctx.beginPath();
+    ctx.moveTo(barX, py + cellSize * .2);
+    ctx.lineTo(barX, py + cellSize * .66);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.font = `${Math.max(5, cellSize * .078)}px "DM Mono", monospace`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(active ? "FLOOD" : "WARN", px + cellSize / 2, py + cellSize * .86);
+  ctx.restore();
+}
+
 function drawRelay(px, py, owner) {
   const cx = px + cellSize / 2;
   const cy = py + cellSize / 2;
@@ -1418,7 +1560,7 @@ function getTutorialContent() {
     title: "TRAINING COMPLETE",
     tips: [
       "Both relays are secure. You have learned movement, solenoid timing, and pin-lock gates.",
-      "Ready for a challenge? Tactical adds linked nodes, optional bypass paths, synchronized gate timing, hostiles, and EMP interference.",
+      "Tactical adds optional bypasses, synchronized locks, hostiles, and EMP interference. For a harder test, Deluge adds six nodes, faster EMP strikes, and timed flood surges.",
     ],
   };
 }
@@ -1456,6 +1598,7 @@ function selectLevel(levelId) {
   resetLevelState(levelId);
   eventList.replaceChildren();
   updateLevelPresentation();
+  createNodeControls();
   createGateControls();
   for (const [message, type, detail] of LEVEL_CONFIGS[levelId].events) addEvent(message, type, detail);
   updateInterface();
@@ -1596,10 +1739,12 @@ function enemyTurn() {
     }
     captureRelays();
     turn += 1;
-    if (currentLevelId === "tactical") {
-      if (turn % EMP_INTERVAL === EMP_INTERVAL - 1) warnForEmp();
-      else if (turn % EMP_INTERVAL === 0) dischargeEmp();
+    const empInterval = LEVEL_CONFIGS[currentLevelId].empInterval;
+    if (empInterval) {
+      if (turn % empInterval === empInterval - 1) warnForEmp();
+      else if (turn % empInterval === 0) dischargeEmp();
     }
+    setSurgePhase(SURGE_GATES.length > 0 && turn % 2 === 0);
     phase = "player";
     for (const unit of units) {
       unit.moved = false;
