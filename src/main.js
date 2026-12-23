@@ -2,9 +2,9 @@ const COLS = 12;
 const ROWS = 8;
 const RELAYS = [{ x: 5, y: 2, owner: null }, { x: 7, y: 5, owner: null }];
 const LOCK_GATES = [
-  { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-03"], progress: 0, unlocked: false, unlockedAt: 0 },
-  { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-01"], progress: 0, unlocked: false, unlockedAt: 0 },
-  { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], progress: 0, unlocked: false, unlockedAt: 0 },
+  { id: "LOCK-01", x: 4, y: 1, sequence: ["SOL-01", "SOL-03"], beatMs: 800, rhythmOrigin: 0, lastInputBeat: -1, progress: 0, unlocked: false, unlockedAt: 0 },
+  { id: "LOCK-02", x: 7, y: 4, sequence: ["SOL-02", "SOL-04", "SOL-01"], beatMs: 680, rhythmOrigin: 0, lastInputBeat: -1, progress: 0, unlocked: false, unlockedAt: 0 },
+  { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], beatMs: 600, rhythmOrigin: 0, lastInputBeat: -1, progress: 0, unlocked: false, unlockedAt: 0 },
 ];
 const FLOW_NODES = [
   { id: "SOL-01", x: 2, y: 3, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
@@ -38,12 +38,16 @@ let turn = 1;
 let phase = "player";
 let gameOver = false;
 let energy = 120;
+let combo = 0;
+let bestCombo = 0;
+let lastTiming = null;
 let cellSize = 0;
 let mapX = 0;
 let mapY = 0;
 let toastTimer;
 let animationTime = 0;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const rhythmOrigin = performance.now();
 
 const selectedUnit = () => units.find((unit) => unit.id === selectedId && unit.hp > 0);
 const livingUnits = (side) => units.filter((unit) => unit.side === side && unit.hp > 0);
@@ -133,6 +137,7 @@ function updateGateControls() {
   }
 
   document.querySelector("#selected-gate-label").textContent = gate.id;
+  document.querySelector("#gate-tempo").textContent = `${Math.round(60000 / gate.beatMs)} BPM`;
   const state = gate.unlocked
     ? "OPEN — AQUEDUCT PASSAGE CLEAR"
     : `PIN ORDER ${gate.sequence.map((id, index) => `<b class="${index < gate.progress ? "pin-accepted" : ""}">${id}</b>`).join('<i class="pin-arrow">›</i>')}`;
@@ -150,9 +155,69 @@ function updateGateControls() {
   }
 }
 
+function getBeatTiming(gate, time) {
+  const elapsed = Math.max(0, time - (gate.rhythmOrigin || rhythmOrigin));
+  const beatIndex = Math.floor(elapsed / gate.beatMs);
+  const phase = (elapsed % gate.beatMs) / gate.beatMs;
+  const offset = Math.abs(phase - .5) * gate.beatMs;
+  const perfectWindow = Math.max(55, gate.beatMs * .1);
+  const goodWindow = Math.max(130, gate.beatMs * .23);
+  const rating = offset <= perfectWindow ? "PERFECT" : offset <= goodWindow ? "GOOD" : phase < .5 ? "EARLY" : "LATE";
+  return { beatIndex, phase, offset, perfectWindow, goodWindow, rating };
+}
+
+function updateGateBeat(time) {
+  const gate = selectedGate();
+  const rhythm = document.querySelector(".pinlock-rhythm");
+  const status = document.querySelector("#beat-status");
+  const progress = document.querySelector("#beat-progress");
+  const needle = document.querySelector("#beat-needle");
+  const consolePanel = document.querySelector(".pinlock-console");
+  document.querySelector("#combo-value").textContent = `×${combo}`;
+  document.querySelector("#best-combo").textContent = `BEST ${bestCombo}`;
+
+  if (!gate || LOCK_GATES.every((item) => item.unlocked)) {
+    status.textContent = "ALL GATES OPEN";
+    progress.style.width = "0%";
+    needle.style.left = "0%";
+    consolePanel.classList.remove("perfect-window", "good-window");
+    return;
+  }
+  if (phase !== "player") {
+    status.textContent = "HOSTILE PHASE";
+    consolePanel.classList.remove("perfect-window", "good-window");
+    return;
+  }
+  if (gate.unlocked) {
+    status.textContent = "GATE RELEASED";
+    consolePanel.classList.remove("perfect-window", "good-window");
+    return;
+  }
+
+  const timing = getBeatTiming(gate, time);
+  rhythm.dataset.beatIndex = timing.beatIndex;
+  const percent = timing.phase * 100;
+  const inPerfectWindow = timing.offset <= timing.perfectWindow;
+  const inGoodWindow = timing.offset <= timing.goodWindow;
+  progress.style.width = `${percent}%`;
+  needle.style.left = `${percent}%`;
+  consolePanel.classList.toggle("perfect-window", inPerfectWindow);
+  consolePanel.classList.toggle("good-window", inGoodWindow && !inPerfectWindow);
+  if (lastTiming && time - lastTiming.at < 800) {
+    status.textContent = lastTiming.label;
+  } else if (inPerfectWindow) {
+    status.textContent = "PERFECT NOW";
+  } else if (inGoodWindow) {
+    status.textContent = "GOOD WINDOW";
+  } else {
+    status.textContent = timing.phase < .5 ? "BEAT APPROACHING" : "WAIT FOR BEAT";
+  }
+}
+
 function selectGate(id) {
   const gate = LOCK_GATES.find((item) => item.id === id);
   if (!gate) return;
+  if (!gate.rhythmOrigin) gate.rhythmOrigin = performance.now();
   selectedGateId = gate.id;
   updateGateControls();
   updateNodeControls();
@@ -165,6 +230,7 @@ function activateNode(id) {
   if (!node) return;
   if (phase !== "player" || gameOver) return showToast("Solenoid nodes can only be activated on your turn.");
 
+  const now = performance.now();
   const firstActivation = !node.active;
   const pulseReady = node.cooldownTurns === 0;
   let stunnedCount = 0;
@@ -173,9 +239,9 @@ function activateNode(id) {
     energy += 25;
     addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed to fleet.");
   }
-  if (firstActivation) node.activatedAt = performance.now();
+  if (firstActivation) node.activatedAt = now;
   if (pulseReady) {
-    node.pulseAt = performance.now();
+    node.pulseAt = now;
     node.cooldownTurns = 2;
     for (const enemy of livingUnits("enemy")) {
       if (distance(node, enemy) <= 2) {
@@ -192,30 +258,67 @@ function activateNode(id) {
     : `COIL COOLING ${node.cooldownTurns}T`;
   const gate = selectedGate();
   if (gate && !gate.unlocked) {
-    if (gate.sequence[gate.progress] === node.id) {
-      gate.progress += 1;
-      if (gate.progress === gate.sequence.length) {
-        gate.unlocked = true;
-        gate.unlockedAt = performance.now();
-        gate.progress = gate.sequence.length;
-        obstacles.delete(`${gate.x},${gate.y}`);
-        addEvent(`${gate.id} pin lock released.`, "", "Aqueduct passage unlocked.");
-        showToast(`${gate.id} UNLOCKED — ${pulseResult}`);
-        selectedGateId = LOCK_GATES.find((item) => !item.unlocked)?.id ?? gate.id;
-      } else {
-        addEvent(`${node.id} pin accepted.`, "", `${gate.progress} / ${gate.sequence.length} pins.`);
-        showToast(`${node.id} ACCEPTED — ${gate.progress} / ${gate.sequence.length} PINS · ${pulseResult}`);
-      }
-    } else {
-      const restarted = node.id === gate.sequence[0];
-      gate.progress = restarted ? 1 : 0;
-      addEvent(restarted ? `${gate.id} sequence restarted.` : `${gate.id} rejected ${node.id}.`, restarted ? "" : "enemy", restarted ? `${node.id} accepted as pin 1.` : "Pin sequence reset.");
-      showToast(`${restarted ? `SEQUENCE RESTARTED — ${node.id} ACCEPTED` : `INCORRECT PIN — ${gate.id} SEQUENCE RESET`} · ${pulseResult}`);
-    }
+    registerPin(gate, node.id, now);
   } else {
     showToast(`${node.id} ${firstActivation ? "ONLINE — +25 ENERGY" : "SOLENOID PULSED"} · ${pulseResult}`);
   }
   updateInterface();
+}
+
+function registerPin(gate, nodeId, now) {
+  const timing = getBeatTiming(gate, now);
+  if (gate.lastInputBeat === timing.beatIndex) {
+    gate.progress = 0;
+    combo = 0;
+    lastTiming = { label: "ONE PIN / BEAT", at: now };
+    addEvent(`${gate.id} pin rejected.`, "enemy", "One pin per beat — combo reset.");
+    showToast("ONE PIN PER BEAT — WAIT FOR NEXT HIT");
+    return;
+  }
+  if (combo > 0 && gate.lastInputBeat >= 0 && timing.beatIndex > gate.lastInputBeat + 1) {
+    gate.progress = 0;
+    combo = 0;
+    addEvent("Rhythm chain broken.", "enemy", "A beat was missed — combo reset.");
+  }
+  gate.lastInputBeat = timing.beatIndex;
+
+  if (timing.rating === "EARLY" || timing.rating === "LATE") {
+    gate.progress = 0;
+    combo = 0;
+    lastTiming = { label: `${timing.rating} — COMBO RESET`, at: now };
+    addEvent(`${gate.id} missed the beat.`, "enemy", `${timing.rating.toLowerCase()} pin — sequence reset.`);
+    showToast(`${timing.rating} — SEQUENCE AND COMBO RESET`);
+    return;
+  }
+
+  if (gate.sequence[gate.progress] !== nodeId) {
+    const restarted = nodeId === gate.sequence[0];
+    gate.progress = restarted ? 1 : 0;
+    combo = restarted ? 1 : 0;
+    bestCombo = Math.max(bestCombo, combo);
+    lastTiming = { label: restarted ? `${timing.rating} — RESTART ×1` : "WRONG PIN — COMBO RESET", at: now };
+    addEvent(restarted ? `${gate.id} sequence restarted.` : `${gate.id} rejected ${nodeId}.`, restarted ? "" : "enemy", restarted ? `${nodeId} accepted as pin 1.` : "Pin sequence and combo reset.");
+    showToast(restarted ? `${timing.rating} — SEQUENCE RESTARTED ×1` : "WRONG PIN — SEQUENCE AND COMBO RESET");
+    return;
+  }
+
+  gate.progress += 1;
+  combo += 1;
+  bestCombo = Math.max(bestCombo, combo);
+  lastTiming = { label: `${timing.rating} HIT — COMBO ×${combo}`, at: now };
+  if (gate.progress === gate.sequence.length) {
+    gate.unlocked = true;
+    gate.unlockedAt = now;
+    obstacles.delete(`${gate.x},${gate.y}`);
+    addEvent(`${gate.id} pin lock released.`, "", `${timing.rating} combo ×${combo}. Aqueduct passage unlocked.`);
+    showToast(`${gate.id} UNLOCKED — COMBO ×${combo}!`);
+    const nextGate = LOCK_GATES.find((item) => !item.unlocked);
+    selectedGateId = nextGate?.id ?? gate.id;
+    if (nextGate) nextGate.rhythmOrigin = now;
+  } else {
+    addEvent(`${nodeId} pin accepted.`, "", `${timing.rating} — combo ×${combo}. ${gate.progress} / ${gate.sequence.length} pins.`);
+    showToast(`${timing.rating} — COMBO ×${combo} · ${gate.progress} / ${gate.sequence.length}`);
+  }
 }
 
 function handleGateTarget(id) {
@@ -813,6 +916,7 @@ function enemyTurn() {
 
 function animateMap(time) {
   drawMap(time);
+  updateGateBeat(time);
   if (!reducedMotion.matches) requestAnimationFrame(animateMap);
 }
 
@@ -855,6 +959,9 @@ reducedMotion.addEventListener("change", () => {
   if (reducedMotion.matches) drawMap();
   else requestAnimationFrame(animateMap);
 });
+window.setInterval(() => {
+  if (reducedMotion.matches) updateGateBeat(performance.now());
+}, 50);
 new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 window.addEventListener("resize", resizeCanvas);
 
@@ -863,4 +970,5 @@ createGateControls();
 addEvent("Task force deployed.", "", "Awaiting your orders.");
 addEvent("Enemy signatures detected.", "enemy", "Three hostile ships.");
 updateInterface();
+updateGateBeat(performance.now());
 requestAnimationFrame(animateMap);

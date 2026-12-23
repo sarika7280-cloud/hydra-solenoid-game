@@ -24,7 +24,7 @@ hydra-solenoid/
 - In **Attack** mode, click a hostile ship in range to fire once per turn.
 - In **Guard** mode, sacrifice the selected ship's turn to protect its hull.
 - Click or keyboard-focus a glowing solenoid node to route **25 energy** on its first pulse. Pulses stun hostiles within two tiles for one enemy phase and cool down for two turns; time them before ending your turn. Node pins still register during cooldown.
-- Select a pink pin-lock gate to view its code, then activate its solenoid nodes in order to unlock the passage. Incorrect pins reset the sequence.
+- Select a pink pin-lock gate to view its node code and beat. Enter one correct pin on each consecutive beat; **PERFECT** or **GOOD** hits build a combo, while missed beats or wrong pins reset the chain. Later gates speed up.
 - End your turn to let the hostile fleet move and attack.
 - Capture both signal relays to complete the mission.
 - Keyboard shortcuts: **M** Move, **A** Attack, **G** Guard, **Enter** End turn.

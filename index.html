@@ -52,8 +52,14 @@
             <div class="map-node-controls" id="map-node-controls" role="group" aria-label="Solenoid node controls"></div>
             <div class="map-gate-controls" id="map-gate-controls" role="group" aria-label="Pin-lock gate controls"></div>
             <div class="pinlock-console" aria-live="polite">
-              <div class="pinlock-heading"><span class="pinlock-led"></span><span>PIN LOCK <b id="selected-gate-label">LOCK-01</b></span><strong id="open-gate-count">0 / 3 OPEN</strong></div>
+              <div class="pinlock-heading"><span class="pinlock-led"></span><span>PIN LOCK <b id="selected-gate-label">LOCK-01</b></span><small class="pinlock-rule">1 PIN / BEAT</small><strong id="open-gate-count">0 / 3 OPEN</strong></div>
               <div class="pinlock-sequence" id="gate-sequence"></div>
+              <div class="pinlock-rhythm" aria-label="Tap one correct solenoid pin on each consecutive beat to build a combo.">
+                <span id="beat-status">BEAT APPROACHING</span>
+                <span class="beat-meter" aria-hidden="true"><i class="beat-window"></i><i class="beat-perfect"></i><i id="beat-progress"></i><i id="beat-needle"></i></span>
+                <span class="combo-readout"><b id="combo-value">×0</b><small id="best-combo">BEST 0</small></span>
+                <span id="gate-tempo">75 BPM</span>
+              </div>
             </div>
             <div class="map-toast" id="map-toast" role="status" aria-live="polite"></div>
           </div>
