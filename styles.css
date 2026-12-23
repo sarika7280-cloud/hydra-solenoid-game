@@ -69,7 +69,10 @@ body.menu-open .command-center { opacity: .38; filter: blur(3px); transform: sca
 .level-choice-action { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: var(--level-accent); font: 9px var(--mono); letter-spacing: 1.1px; }
 .level-choice-action b { font-size: 16px; font-weight: 400; transition: transform .2s ease; }
 .level-choice:hover .level-choice-action b { transform: translate(3px, -2px); }
-.level-menu-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; color: #788493; font: 8px var(--mono); letter-spacing: .6px; }
+.level-menu-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; margin-top: 16px; padding: 10px 12px; border: 1px solid #263140; background: rgba(11, 16, 25, .72); color: #96a4b5; font: 7px var(--mono); letter-spacing: .7px; }
+.level-menu-controls > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.level-menu-controls kbd { padding: 2px 5px; border: 1px solid #354756; background: #121a26; color: var(--cyan); font: 7px var(--mono); }
+.level-menu-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; color: #788493; font: 8px var(--mono); letter-spacing: .6px; }
 .level-menu-footer > span:first-child { display: inline-flex; align-items: center; gap: 7px; color: #a8b5c3; }
 .level-menu-footer > span:first-child i { width: 5px; height: 5px; }
 .level-menu-footer > span:last-child { color: #778393; font: 9px var(--body); letter-spacing: 0; }
