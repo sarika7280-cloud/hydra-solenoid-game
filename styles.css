@@ -212,7 +212,7 @@ body[data-level="deluge"] .mission-icon { color: #f18be5; }
 .score-card-stats b { color: #b7dadd; font: 500 10px var(--mono); }
 .score-card-stats > div:last-child b { color: #a4dfbd; }
 .pulse-accuracy-count { display: block; margin-top: 5px; color: #566875; font-size: 6px; text-align: right; }
-.fleet-card:hover { background: #151c28; }
+.fleet-card:hover { background: #151c28; border-color: #2b3f49; transform: translateX(2px); }
 .fleet-card.selected { border-color: #2a5056; background: linear-gradient(100deg, #122126, #111722); }
 .fleet-card.destroyed { opacity: .38; cursor: default; }
 .ship-avatar { width: 34px; height: 34px; display: grid; place-items: center; color: #66c9fa; background: #152332; border: 1px solid #294356; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-size: 14px; }
@@ -334,8 +334,9 @@ body[data-level="deluge"] .mission-icon { color: #f18be5; }
 .command-section { padding: 13px 12px 12px; border-bottom: 1px solid var(--line); }
 .section-label { margin-bottom: 9px; color: #75808e; font-size: 8px; letter-spacing: 1px; }
 .command-buttons { display: grid; gap: 5px; }
-.command-button { min-height: 46px; padding: 6px 8px; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; text-align: left; border: 1px solid transparent; background: #11151f; cursor: pointer; }
-.command-button:hover { background: #161d28; }
+.command-button { min-height: 46px; padding: 6px 8px; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; text-align: left; border: 1px solid transparent; background: #11151f; cursor: pointer; transition: background .16s ease, border-color .16s ease, transform .12s ease; }
+.command-button:hover { background: #161d28; border-color: #2e3c4c; transform: translateX(2px); }
+.command-button:active { transform: translateX(1px) scale(.99); }
 .command-button.active { border-color: #33565b; background: linear-gradient(100deg, #132328, #111820); }
 .command-icon { width: 24px; height: 24px; display: grid; place-items: center; color: var(--cyan); background: #1b3235; font: 17px var(--display); }
 .attack-icon { color: #f18590; background: #321e28; }
@@ -366,8 +367,9 @@ kbd { padding: 2px 4px; border: 1px solid #303746; color: #7c8796; font: 8px var
 .bottom-hint { margin-left: auto; margin-right: 20px; color: #818b98; font-size: 10px; }
 .bottom-hint > span:first-child { margin-right: 7px; color: #d7b76d; font: 8px var(--mono); letter-spacing: 1px; }
 body[data-level="beginner"] .bottom-hint > span:first-child { color: #91dfb8; }
-.end-turn-button { height: 39px; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 15px; border: 1px solid #467d7a; background: linear-gradient(100deg, #173330, #142725); color: #a9e2dc; cursor: pointer; font: 10px var(--mono); letter-spacing: 1px; transition: background .15s; }
-.end-turn-button:hover { background: #204440; }
+.end-turn-button { height: 39px; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 15px; border: 1px solid #467d7a; background: linear-gradient(100deg, #173330, #142725); color: #a9e2dc; cursor: pointer; font: 10px var(--mono); letter-spacing: 1px; transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .12s ease; }
+.end-turn-button:hover { background: #204440; border-color: #66e1df; box-shadow: 0 0 16px rgba(102, 225, 223, .22); }
+.end-turn-button:active { transform: scale(.985); }
 .turn-arrow { font-size: 16px; }
 .end-turn-button kbd { border-color: #426461; color: #93b8b4; }
 @keyframes emp-alert { from { opacity: .58; } to { opacity: 1; } }
@@ -402,6 +404,7 @@ body[data-level="beginner"] .bottom-hint > span:first-child { color: #91dfb8; }
 @media (prefers-reduced-motion: reduce) {
   .turn-badge.emp-warning, .map-node-target.emp-warning { animation: none; }
   .canvas-wrap.fx-pulse, .canvas-wrap.fx-emp, .canvas-wrap.fx-unlock, .canvas-wrap.fx-win, .canvas-wrap.fx-lose { animation: none; }
+  .fleet-card, .command-button, .end-turn-button, .hud-card { transition: none; }
   .level-menu[open], .level-menu::backdrop, .level-menu[open].is-closing, .level-menu[open].is-closing::backdrop, .command-center.mission-entering { animation: none; }
   .mission-result[open] { animation: none; }
   .level-choice, .level-menu-close { transition: none; }

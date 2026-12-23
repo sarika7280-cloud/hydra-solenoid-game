@@ -1842,6 +1842,8 @@ function drawFrame(width, height) {
   ctx.stroke();
 }
 
+const isTileBlocked = (x, y) => x < 0 || x >= COLS || y < 0 || y >= ROWS || obstacles.has(`${x},${y}`) || Boolean(shipAt(x, y));
+
 function getReachable(unit) {
   const found = new Set();
   const queue = [{ x: unit.x, y: unit.y, steps: 0 }];
@@ -1854,7 +1856,7 @@ function getReachable(unit) {
       const x = current.x + dx;
       const y = current.y + dy;
       const key = `${x},${y}`;
-      if (x < 0 || x >= COLS || y < 0 || y >= ROWS || visited.has(key) || obstacles.has(key) || shipAt(x, y)) continue;
+      if (visited.has(key) || isTileBlocked(x, y)) continue;
       visited.add(key);
       queue.push({ x, y, steps: current.steps + 1 });
     }
@@ -2182,9 +2184,27 @@ function animateMap(time) {
 canvas.addEventListener("click", handleMapClick);
 canvas.addEventListener("mousemove", (event) => {
   const rect = canvas.getBoundingClientRect();
-  const x = Math.floor((event.clientX - rect.left - mapX) / cellSize);
-  const y = Math.floor((event.clientY - rect.top - mapY) / cellSize);
-  coordsLabel.textContent = x >= 0 && x < COLS && y >= 0 && y < ROWS ? `GRID ${String.fromCharCode(65 + y)}-${String(x + 1).padStart(2, "0")}` : "GRID —";
+  const px = event.clientX - rect.left;
+  const py = event.clientY - rect.top;
+  const x = Math.floor((px - mapX) / cellSize);
+  const y = Math.floor((py - mapY) / cellSize);
+  const inBounds = x >= 0 && x < COLS && y >= 0 && y < ROWS;
+  coordsLabel.textContent = inBounds ? `GRID ${String.fromCharCode(65 + y)}-${String(x + 1).padStart(2, "0")}` : "GRID —";
+  if (!inBounds || phase !== "player" || gameOver) {
+    canvas.style.cursor = "crosshair";
+    return;
+  }
+  const occupant = shipAt(x, y);
+  const selected = selectedUnit();
+  const hoveringNode = FLOW_NODES.some((node) => Math.hypot(px - (mapX + (node.x + .5) * cellSize), py - (mapY + (node.y + .5) * cellSize)) <= cellSize * .32);
+  const hoveringGate = LOCK_GATES.some((item) => !item.unlocked && item.x === x && item.y === y);
+  const reachable = mode === "move" && selected && !selected.moved && getReachable(selected).has(`${x},${y}`);
+  const attackable = mode === "attack" && selected && !selected.attacked && occupant?.side === "enemy" && distance(selected, occupant) <= 2;
+  canvas.style.cursor = (occupant?.side === "player" || hoveringNode || hoveringGate || reachable || attackable) ? "pointer" : "crosshair";
+});
+canvas.addEventListener("mouseleave", () => {
+  coordsLabel.textContent = "GRID —";
+  canvas.style.cursor = "crosshair";
 });
 fleetList.addEventListener("click", (event) => {
   const card = event.target.closest("[data-unit]");
@@ -2232,6 +2252,25 @@ document.addEventListener("keydown", (event) => {
   if (event.key.toLowerCase() === "m") setMode("move");
   if (event.key.toLowerCase() === "a") setMode("attack");
   if (event.key.toLowerCase() === "g") setMode("guard");
+  if (event.key.toLowerCase() === "c") {
+    canvas.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    showToast("Tactical grid centered.");
+  }
+  if (/^[1-9]$/.test(event.key) && phase === "player" && !gameOver) {
+    const idx = Number(event.key) - 1;
+    const ship = units.filter((u) => u.side === "player")[idx];
+    if (ship && ship.hp > 0) {
+      selectedId = ship.id;
+      updateInterface();
+      showToast(`${ship.name} selected.`);
+    }
+  }
+  if (event.key === " " && phase === "player" && !gameOver) {
+    event.preventDefault();
+    const readyNode = FLOW_NODES.find((n) => n.cooldownTurns === 0 && n.empDisabledTurns === 0 && !nodeIsSilted(n));
+    if (readyNode) activateNode(readyNode.id);
+    else showToast("No solenoid node ready to pulse.");
+  }
   if (event.key === "Enter") enemyTurn();
 });
 reducedMotion.addEventListener("change", () => {
