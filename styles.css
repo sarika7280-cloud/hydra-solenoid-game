@@ -100,6 +100,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .map-node-target:hover { border-color: #79f2ef8c; background: #79f2ef12; box-shadow: 0 0 15px #79f2ef3b; }
 .map-node-target[aria-pressed="true"] { border-color: #79f2ef36; }
 .map-node-target:disabled { cursor: not-allowed; }
+.node-cooldown { position: absolute; top: calc(100% - 2px); left: 50%; min-width: 20px; padding: 2px 3px; transform: translateX(-50%); border: 1px solid #33434d; background: #09121bea; color: #a7bdc3; font: 7px var(--mono); letter-spacing: .4px; }
+.map-node-target.cooling .node-cooldown { border-color: #6e4d43; color: #f1b08b; }
 .map-gate-controls { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .map-gate-target { position: absolute; width: 50px; height: 50px; padding: 0; transform: translate(-50%, -50%); border: 1px solid transparent; background: transparent; pointer-events: auto; cursor: pointer; transition: border-color .16s, background .16s, box-shadow .16s; }
 .map-gate-target:hover, .map-gate-target[aria-pressed="true"] { border-color: #ff72d7a6; background: #ff63cb10; box-shadow: 0 0 14px #ff63cb3a; }

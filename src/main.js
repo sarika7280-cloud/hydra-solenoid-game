@@ -7,19 +7,19 @@ const LOCK_GATES = [
   { id: "LOCK-03", x: 8, y: 3, sequence: ["SOL-04", "SOL-03", "SOL-02"], progress: 0, unlocked: false, unlockedAt: 0 },
 ];
 const FLOW_NODES = [
-  { id: "SOL-01", x: 2, y: 3, active: false, activatedAt: 0 },
-  { id: "SOL-02", x: 5, y: 4, active: false, activatedAt: 0 },
-  { id: "SOL-03", x: 9, y: 4, active: false, activatedAt: 0 },
-  { id: "SOL-04", x: 10, y: 6, active: false, activatedAt: 0 },
+  { id: "SOL-01", x: 2, y: 3, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
+  { id: "SOL-02", x: 5, y: 4, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
+  { id: "SOL-03", x: 9, y: 4, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
+  { id: "SOL-04", x: 10, y: 6, active: false, activatedAt: 0, pulseAt: 0, cooldownTurns: 0 },
 ];
 const obstacles = new Set(["4,5", "5,5", "6,1", "9,6", "2,6", ...LOCK_GATES.map((gate) => `${gate.x},${gate.y}`)]);
 const units = [
   { id: "aegis", name: "AEGIS", className: "STRIKE FRIGATE", side: "player", x: 1, y: 2, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "◇" },
   { id: "vanta", name: "VANTA", className: "GHOST CORVETTE", side: "player", x: 1, y: 4, hp: 3, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "△" },
   { id: "nyx", name: "NYX", className: "SCOUT DESTROYER", side: "player", x: 2, y: 6, hp: 2, maxHp: 3, move: 3, moved: false, attacked: false, guarded: false, glyph: "✧" },
-  { id: "warden", name: "WARDEN", className: "HOSTILE CRUISER", side: "enemy", x: 9, y: 1, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, glyph: "◆" },
-  { id: "drone", name: "DRONE-7", className: "AUTONOMOUS HUNTER", side: "enemy", x: 10, y: 4, hp: 2, maxHp: 2, move: 2, moved: false, attacked: false, guarded: false, glyph: "▽" },
-  { id: "sentinel", name: "SENTINEL", className: "SIEGE DESTROYER", side: "enemy", x: 9, y: 6, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, glyph: "◈" },
+  { id: "warden", name: "WARDEN", className: "HOSTILE CRUISER", side: "enemy", x: 9, y: 1, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, stunned: false, glyph: "◆" },
+  { id: "drone", name: "DRONE-7", className: "AUTONOMOUS HUNTER", side: "enemy", x: 10, y: 4, hp: 2, maxHp: 2, move: 2, moved: false, attacked: false, guarded: false, stunned: false, glyph: "▽" },
+  { id: "sentinel", name: "SENTINEL", className: "SIEGE DESTROYER", side: "enemy", x: 9, y: 6, hp: 3, maxHp: 3, move: 2, moved: false, attacked: false, guarded: false, stunned: false, glyph: "◈" },
 ];
 
 const canvas = document.querySelector("#battle-map");
@@ -75,6 +75,9 @@ function createNodeControls() {
     button.className = "map-node-target";
     button.type = "button";
     button.dataset.node = node.id;
+    const cooldown = document.createElement("span");
+    cooldown.className = "node-cooldown";
+    button.append(cooldown);
     button.addEventListener("click", (event) => {
       event.stopPropagation();
       activateNode(node.id);
@@ -94,9 +97,12 @@ function updateNodeControls() {
     button.style.left = `${((mapX + (node.x + .5) * cellSize) / canvas.clientWidth) * 100}%`;
     button.style.top = `${((mapY + (node.y + .5) * cellSize) / canvas.clientHeight) * 100}%`;
     button.disabled = phase !== "player" || gameOver;
+    button.classList.toggle("cooling", node.cooldownTurns > 0);
+    button.querySelector(".node-cooldown").textContent = node.cooldownTurns > 0 ? `${node.cooldownTurns}T` : "";
     button.setAttribute("aria-pressed", String(node.active));
-    button.setAttribute("aria-label", `${node.id} solenoid node, ${node.active ? "active" : "inactive"}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${node.active ? "." : ". First activation routes 25 energy to the fleet."}`);
-    button.title = `${node.id}${gate && !gate.unlocked ? ` — pin for ${gate.id}` : ""}${node.active ? " — online" : " — activate for +25 energy"}`;
+    const pulseStatus = node.cooldownTurns > 0 ? `magnetic pulse cooling for ${node.cooldownTurns} turn(s)` : "magnetic pulse ready";
+    button.setAttribute("aria-label", `${node.id} solenoid node, ${node.active ? "online" : "inactive"}, ${pulseStatus}${gate && !gate.unlocked ? `. Submit pin for ${gate.id}` : ""}${node.active ? "." : ". First activation routes 25 energy to the fleet."}`);
+    button.title = `${node.id} — ${pulseStatus}${gate && !gate.unlocked ? ` — pin for ${gate.id}` : ""}`;
   }
 }
 
@@ -160,12 +166,30 @@ function activateNode(id) {
   if (phase !== "player" || gameOver) return showToast("Solenoid nodes can only be activated on your turn.");
 
   const firstActivation = !node.active;
+  const pulseReady = node.cooldownTurns === 0;
+  let stunnedCount = 0;
   if (firstActivation) {
     node.active = true;
     energy += 25;
     addEvent(`${node.id} solenoid activated.`, "", "+25 energy routed to fleet.");
   }
-  node.activatedAt = performance.now();
+  if (firstActivation) node.activatedAt = performance.now();
+  if (pulseReady) {
+    node.pulseAt = performance.now();
+    node.cooldownTurns = 2;
+    for (const enemy of livingUnits("enemy")) {
+      if (distance(node, enemy) <= 2) {
+        enemy.stunned = true;
+        stunnedCount += 1;
+      }
+    }
+    addEvent(`${node.id} magnetic pulse discharged.`, "", stunnedCount ? `${stunnedCount} nearby hostile${stunnedCount === 1 ? "" : "s"} stunned until the hostile phase.` : "No hostiles in pulse radius.");
+  } else {
+    addEvent(`${node.id} pin signal routed.`, "", `Magnetic coil cooling for ${node.cooldownTurns} turn${node.cooldownTurns === 1 ? "" : "s"}.`);
+  }
+  const pulseResult = pulseReady
+    ? (stunnedCount ? `${stunnedCount} HOSTILES STUNNED` : "MAG PULSE DISCHARGED")
+    : `COIL COOLING ${node.cooldownTurns}T`;
   const gate = selectedGate();
   if (gate && !gate.unlocked) {
     if (gate.sequence[gate.progress] === node.id) {
@@ -176,20 +200,20 @@ function activateNode(id) {
         gate.progress = gate.sequence.length;
         obstacles.delete(`${gate.x},${gate.y}`);
         addEvent(`${gate.id} pin lock released.`, "", "Aqueduct passage unlocked.");
-        showToast(`${gate.id} UNLOCKED — AQUEDUCT FLOW RESTORED`);
+        showToast(`${gate.id} UNLOCKED — ${pulseResult}`);
         selectedGateId = LOCK_GATES.find((item) => !item.unlocked)?.id ?? gate.id;
       } else {
         addEvent(`${node.id} pin accepted.`, "", `${gate.progress} / ${gate.sequence.length} pins.`);
-        showToast(`${node.id} ACCEPTED — ${gate.progress} / ${gate.sequence.length} PINS`);
+        showToast(`${node.id} ACCEPTED — ${gate.progress} / ${gate.sequence.length} PINS · ${pulseResult}`);
       }
     } else {
       const restarted = node.id === gate.sequence[0];
       gate.progress = restarted ? 1 : 0;
       addEvent(restarted ? `${gate.id} sequence restarted.` : `${gate.id} rejected ${node.id}.`, restarted ? "" : "enemy", restarted ? `${node.id} accepted as pin 1.` : "Pin sequence reset.");
-      showToast(restarted ? `SEQUENCE RESTARTED — ${node.id} ACCEPTED` : `INCORRECT PIN — ${gate.id} SEQUENCE RESET`);
+      showToast(`${restarted ? `SEQUENCE RESTARTED — ${node.id} ACCEPTED` : `INCORRECT PIN — ${gate.id} SEQUENCE RESET`} · ${pulseResult}`);
     }
   } else {
-    showToast(firstActivation ? `${node.id} ONLINE — +25 ENERGY` : `${node.id} SOLENOID PULSED`);
+    showToast(`${node.id} ${firstActivation ? "ONLINE — +25 ENERGY" : "SOLENOID PULSED"} · ${pulseResult}`);
   }
   updateInterface();
 }
@@ -344,7 +368,7 @@ function drawMap(time = animationTime) {
       }
     }
   }
-  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, node.active, node.activatedAt, time);
+  for (const node of FLOW_NODES) drawFlowNode(node.x, node.y, node.active, node.activatedAt, node.pulseAt, node.cooldownTurns, time);
 
   if (selected && mode === "attack" && !selected.attacked) {
     for (const enemy of livingUnits("enemy")) {
@@ -463,10 +487,10 @@ function drawLockGate(px, py, gate, time, selected) {
   ctx.restore();
 }
 
-function drawFlowNode(x, y, active, activatedAt, time) {
+function drawFlowNode(x, y, active, activatedAt, pulseAt, cooldownTurns, time) {
   const cx = mapX + (x + .5) * cellSize;
   const cy = mapY + (y + .5) * cellSize;
-  const pulse = active ? .86 + Math.sin(time / 180 + x) * .14 : .65 + Math.sin(time / 250 + x) * .28;
+  const pulse = active ? .84 + Math.sin(time / (cooldownTurns ? 430 : 180) + x) * .16 : .65 + Math.sin(time / 250 + x) * .28;
   ctx.save();
   ctx.globalAlpha = pulse;
   ctx.shadowColor = "#6af7ff";
@@ -491,6 +515,15 @@ function drawFlowNode(x, y, active, activatedAt, time) {
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, cellSize * (.2 + progress * .75), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (pulseAt && time >= pulseAt && time - pulseAt < 900) {
+    const progress = (time - pulseAt) / 900;
+    ctx.globalAlpha = 1 - progress;
+    ctx.lineWidth = Math.max(1, cellSize * .045);
+    ctx.strokeStyle = "#d7ffff";
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * (.28 + progress * 1.25), 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
@@ -549,6 +582,18 @@ function drawUnit(unit, isSelected) {
   const radius = cellSize * .23;
   const color = unit.side === "player" ? "#61c9fa" : "#f37686";
   ctx.save();
+  if (unit.stunned) {
+    ctx.strokeStyle = "#b8ffff";
+    ctx.shadowColor = "#7dfbff";
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * (.37 + Math.sin(animationTime / 95) * .025), -.3, Math.PI * 1.7);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+  }
   if (isSelected) {
     ctx.strokeStyle = "#66e1df";
     ctx.globalAlpha = reducedMotion.matches ? .65 : .55 + Math.sin(animationTime / 240) * .2;
@@ -590,6 +635,10 @@ function drawUnit(unit, isSelected) {
     ctx.fillStyle = "#c3ece8";
     ctx.font = `8px "DM Mono", monospace`;
     ctx.fillText(unit.name, cx, cy + radius + 16);
+  } else if (unit.stunned) {
+    ctx.fillStyle = "#b8ffff";
+    ctx.font = `7px "DM Mono", monospace`;
+    ctx.fillText("JAM", cx, cy + radius + 13);
   }
   ctx.restore();
 }
@@ -720,6 +769,11 @@ function enemyTurn() {
   showToast("Hostile fleet movement detected.");
   setTimeout(() => {
     for (const enemy of livingUnits("enemy")) {
+      if (enemy.stunned) {
+        enemy.stunned = false;
+        addEvent(`${enemy.name} disrupted by magnetic pulse.`, "", "Hostile action skipped.");
+        continue;
+      }
       const targets = livingUnits("player").sort((a, b) => distance(enemy, a) - distance(enemy, b));
       if (!targets.length) break;
       const target = targets[0];
@@ -739,6 +793,9 @@ function enemyTurn() {
         enemy.y = steps[0].y;
         addEvent(`${enemy.name} advancing.`, "enemy", "Hostile movement detected.");
       }
+    }
+    for (const node of FLOW_NODES) {
+      if (node.cooldownTurns > 0) node.cooldownTurns -= 1;
     }
     captureRelays();
     turn += 1;
